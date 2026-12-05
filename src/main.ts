@@ -22,6 +22,7 @@ let mode: Mode = progress.mode,
   selectedStage = progress.stage,
   settingsPaused = false,
   finished = false,
+  autoRestartPending = false,
   lastTime = 0,
   hintUntil = 0;
 const keys = new Set<string>();
@@ -265,8 +266,42 @@ function home() {
   reset();
 }
 
+function beginAutoRestart() {
+  if (autoRestartPending) return;
+  autoRestartPending = true;
+  releaseInput();
+  record();
+  el("playing-hint").hidden = true;
+  el("popups").replaceChildren();
+  el("toast").classList.remove("show");
+  el("toast").textContent = "";
+  const scene = el("scene");
+  scene.style.transition = "opacity 300ms ease, filter 300ms ease";
+  scene.style.opacity = "0.35";
+  scene.style.filter = "blur(5px) brightness(0.9)";
+  window.setTimeout(() => {
+    autoRestartPending = false;
+    reset(true);
+    sim.autoPilot = true;
+    updateAutoPilotUI();
+    scene.style.opacity = "1";
+    scene.style.filter = "none";
+    window.setTimeout(() => {
+      scene.style.transition = "";
+      scene.style.opacity = "";
+      scene.style.filter = "";
+    }, 320);
+  }, 300);
+}
+
 function showResult() {
   if (finished) return;
+  // Auto-Pilot runs (live streams) must loop seamlessly: never show the
+  // result dialog, restart button or loss popup.
+  if (sim.autoPilot) {
+    beginAutoRestart();
+    return;
+  }
   finished = true;
   releaseInput();
   const won = sim.phase === "won",

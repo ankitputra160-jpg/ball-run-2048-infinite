@@ -48,6 +48,9 @@ export class Simulation {
   private shieldReadyAt = 0;
   private blockedUntil = new Map<number, number>();
   private nextChunk = 0;
+  private readonly physicsChunks = new Set<number>();
+  private readonly chunkRanks = new Map<number, number>();
+  private readonly physicsAhead = 35;
   private events: GameEvent[] = [];
   private wasGrounded = true;
   private airTime = 0;
@@ -117,6 +120,8 @@ export class Simulation {
     this.hurtUntil = 0;
     this.shieldReadyAt = 0;
     this.nextChunk = 0;
+    this.physicsChunks.clear();
+    this.chunkRanks.clear();
     this.blockedUntil.clear();
     this.chunks = [];
     this.events = [];
@@ -140,7 +145,21 @@ export class Simulation {
       this.difficulty,
     );
     this.chunks.push(chunk);
+    this.chunkRanks.set(chunk.id, this.rank);
+    if (chunk.start <= this.distance + this.physicsAhead)
+      this.addChunkPhysics(chunk);
+  }
+  private addChunkPhysics(chunk: Chunk) {
+    const createdRank = this.chunkRanks.get(chunk.id);
+    if (createdRank !== undefined && createdRank !== this.rank) {
+      // The chunk was pre-spawned for rendering; refresh collectible ranks as
+      // if it had been generated at collider-attach distance.
+      const delta = this.rank - createdRank;
+      for (const o of chunk.objects)
+        if (o.kind === "ball" || o.kind === "wild") o.rank += delta;
+    }
     this.physics.addChunk(chunk);
+    this.physicsChunks.add(chunk.id);
   }
   private emit(type: GameEvent["type"]) {
     this.events.push({
@@ -403,14 +422,22 @@ export class Simulation {
         this.emit("finish");
       }
       if (this.mode === "endless") {
-        if (this.distance > (this.chunks.at(-1)?.end ?? 0) - 35)
+        if (this.distance > (this.chunks.at(-1)?.end ?? 0) - 115)
           this.appendChunk();
+        for (const chunk of this.chunks)
+          if (
+            !this.physicsChunks.has(chunk.id) &&
+            chunk.start <= this.distance + this.physicsAhead
+          )
+            this.addChunkPhysics(chunk);
         while (
           this.chunks.length > 2 &&
           this.chunks[0].end < this.distance - 18
         ) {
           const chunk = this.chunks.shift()!;
-          this.physics.removeChunk(chunk);
+          if (this.physicsChunks.delete(chunk.id))
+            this.physics.removeChunk(chunk);
+          this.chunkRanks.delete(chunk.id);
           for (const o of chunk.objects) this.blockedUntil.delete(o.id);
         }
         const current = Math.floor(this.distance / 88);

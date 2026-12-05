@@ -82,6 +82,12 @@ export class GameView {
   private readonly ringGeometry = new THREE.TorusGeometry(1, 0.09, 8, 28);
   private readonly aliveChunks = new Set<number>();
   private readonly aliveObjects = new Set<number>();
+  private readonly geometryCache = new Map<string, THREE.BufferGeometry>();
+  private readonly materialCache = new Map<string, THREE.Material>();
+  private readonly checkerCache = new Map<string, THREE.CanvasTexture>();
+  private readonly finishTextures = new Map<number, THREE.CanvasTexture>();
+  private readonly pendingDisposal: THREE.Group[] = [];
+  private createdChunk = false;
   private readonly projVec = new THREE.Vector3();
   private trailTimer = 0;
   private readonly targetSky = new THREE.Color("#bdebf3");
@@ -111,7 +117,7 @@ export class GameView {
     this.renderer.toneMapping = THREE.NoToneMapping;
     container.append(this.renderer.domElement);
     this.scene.background = new THREE.Color("#bdebf3");
-    this.scene.fog = new THREE.Fog("#bdebf3", 50, 110);
+    this.scene.fog = new THREE.Fog("#bdebf3", 42, 96);
     this.scene.add(new THREE.HemisphereLight("#ffffff", "#88cad6", 1.05));
     const light = new THREE.DirectionalLight("#ffffff", 1.45);
     light.position.set(-8, 14, 8);
@@ -521,25 +527,73 @@ export class GameView {
     ball.label.material.dispose();
   }
 
+  private cachedGeometry<T extends THREE.BufferGeometry>(
+    key: string,
+    make: () => T,
+  ): T {
+    const existing = this.geometryCache.get(key) as T | undefined;
+    if (existing) return existing;
+    const geometry = make();
+    this.geometryCache.set(key, geometry);
+    return geometry;
+  }
+  private cachedMaterial<T extends THREE.Material>(
+    key: string,
+    make: () => T,
+  ): T {
+    const existing = this.materialCache.get(key) as T | undefined;
+    if (existing) return existing;
+    const material = make();
+    this.materialCache.set(key, material);
+    return material;
+  }
+  private checkerTexture(key: string, tile: string): THREE.CanvasTexture {
+    const existing = this.checkerCache.get(key);
+    if (existing) return existing;
+    const canvas = document.createElement("canvas");
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillStyle = tile;
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillRect(64, 64, 64, 64);
+    const checker = new THREE.CanvasTexture(canvas);
+    checker.wrapS = checker.wrapT = THREE.RepeatWrapping;
+    checker.colorSpace = THREE.SRGBColorSpace;
+    checker.anisotropy = Math.min(
+      8,
+      this.renderer.capabilities.getMaxAnisotropy(),
+    );
+    this.checkerCache.set(key, checker);
+    return checker;
+  }
+  private floorGeometry(width: number, length: number): THREE.PlaneGeometry {
+    return this.cachedGeometry(
+      `floor:${width.toFixed(3)}:${length.toFixed(3)}`,
+      () => {
+        const geometry = new THREE.PlaneGeometry(width, length);
+        const uv = geometry.attributes.uv;
+        const sx = width / 1.9;
+        const sy = length / 1.9;
+        for (let i = 0; i < uv.count; i++)
+          uv.setXY(i, uv.getX(i) * sx, uv.getY(i) * sy);
+        uv.needsUpdate = true;
+        return geometry;
+      },
+    );
+  }
+
   private disposeGroup(group: THREE.Group) {
-    const geometries = new Set<THREE.BufferGeometry>(),
-      materials = new Set<THREE.Material>(),
-      textures = new Set<THREE.Texture>();
-    group.traverse((child) => {
-      if (child instanceof THREE.Mesh) {
-        geometries.add(child.geometry);
-        for (const mat of Array.isArray(child.material)
-          ? child.material
-          : [child.material]) {
-          materials.add(mat);
-          if (mat.map) textures.add(mat.map);
-        }
-      }
-    });
-    geometries.forEach((g) => g.dispose());
-    materials.forEach((m) => m.dispose());
-    textures.forEach((t) => t.dispose());
+    // Static chunk/obstacle geometries and materials are shared caches, so
+    // removing the group from the scene is enough (never dispose the cache).
     this.scene.remove(group);
+  }
+  private flushPendingDisposal() {
+    if (!this.pendingDisposal.length) return;
+    for (const group of this.pendingDisposal) this.disposeGroup(group);
+    this.pendingDisposal.length = 0;
   }
   setEyes(enabled: boolean) {
     this.eyes = enabled;
@@ -553,23 +607,6 @@ export class GameView {
       length = s.end - s.start,
       angle = Math.atan2(s.h1 - s.h0, length),
       realLength = Math.hypot(length, s.h1 - s.h0);
-    const canvas = document.createElement("canvas");
-    canvas.width = 128;
-    canvas.height = 128;
-    const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, 128, 128);
-    ctx.fillStyle = s.friction < 0.15 ? "#c3e8ff" : theme.tile;
-    ctx.fillRect(0, 0, 64, 64);
-    ctx.fillRect(64, 64, 64, 64);
-    const checker = new THREE.CanvasTexture(canvas);
-    checker.wrapS = checker.wrapT = THREE.RepeatWrapping;
-    checker.repeat.set(s.width / 1.9, realLength / 1.9);
-    checker.colorSpace = THREE.SRGBColorSpace;
-    checker.anisotropy = Math.min(
-      8,
-      this.renderer.capabilities.getMaxAnisotropy(),
-    );
     const floorGroup = new THREE.Group();
     floorGroup.position.set(
       s.x,
@@ -579,14 +616,29 @@ export class GameView {
     floorGroup.rotation.x = angle;
     group.add(floorGroup);
     const slab = new THREE.Mesh(
-      new THREE.BoxGeometry(s.width, 0.24, realLength),
-      new THREE.MeshBasicMaterial({ color: theme.tile }),
+      this.cachedGeometry(
+        `slab:${s.width.toFixed(3)}:${realLength.toFixed(3)}`,
+        () => new THREE.BoxGeometry(s.width, 0.24, realLength),
+      ),
+      this.cachedMaterial(`slabmat:${this.stageIndex}`, () =>
+        new THREE.MeshBasicMaterial({ color: theme.tile }),
+      ),
     );
     slab.position.y = -0.12;
     floorGroup.add(slab);
+    const ice = s.friction < 0.15;
     const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(s.width, realLength),
-      new THREE.MeshBasicMaterial({ map: checker }),
+      this.floorGeometry(s.width, realLength),
+      this.cachedMaterial(
+        `floormat:${this.stageIndex}:${ice ? "ice" : "tile"}`,
+        () =>
+          new THREE.MeshBasicMaterial({
+            map: this.checkerTexture(
+              `checker:${this.stageIndex}:${ice ? "ice" : "tile"}`,
+              ice ? "#c3e8ff" : theme.tile,
+            ),
+          }),
+      ),
     );
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = 0.003;
@@ -594,23 +646,31 @@ export class GameView {
     if (s.rails)
       for (const x of [-s.width / 2 - 0.16, s.width / 2 + 0.16]) {
         const wall = new THREE.Mesh(
-          new RoundedBoxGeometry(0.32, 0.055, realLength, 2, 0.02),
-          new THREE.MeshStandardMaterial({
-            color: theme.rail,
-            roughness: 0.42,
-            envMapIntensity: 0.1,
-          }),
+          this.cachedGeometry(`rail:${realLength.toFixed(3)}`, () =>
+            new RoundedBoxGeometry(0.32, 0.055, realLength, 2, 0.02),
+          ),
+          this.cachedMaterial(`railmat:${this.stageIndex}`, () =>
+            new THREE.MeshStandardMaterial({
+              color: theme.rail,
+              roughness: 0.42,
+              envMapIntensity: 0.1,
+            }),
+          ),
         );
         wall.position.set(x, 0.0275, 0);
         floorGroup.add(wall);
         const cap = new THREE.Mesh(
-          new RoundedBoxGeometry(0.32, 0.018, realLength, 2, 0.008),
-          new THREE.MeshBasicMaterial({
-            color: new THREE.Color(theme.rail).lerp(
-              new THREE.Color("white"),
-              0.4,
-            ),
-          }),
+          this.cachedGeometry(`railcap:${realLength.toFixed(3)}`, () =>
+            new RoundedBoxGeometry(0.32, 0.018, realLength, 2, 0.008),
+          ),
+          this.cachedMaterial(`capmat:${this.stageIndex}`, () =>
+            new THREE.MeshBasicMaterial({
+              color: new THREE.Color(theme.rail).lerp(
+                new THREE.Color("white"),
+                0.4,
+              ),
+            }),
+          ),
         );
         cap.position.set(x, 0.061, 0);
         floorGroup.add(cap);
@@ -618,54 +678,78 @@ export class GameView {
     else
       for (const x of [-s.width / 2 + 0.055, s.width / 2 - 0.055]) {
         const line = new THREE.Mesh(
-          new THREE.BoxGeometry(0.11, 0.025, realLength),
-          new THREE.MeshBasicMaterial({ color: "#ffe56a" }),
+          this.cachedGeometry(`line:${realLength.toFixed(3)}`, () =>
+            new THREE.BoxGeometry(0.11, 0.025, realLength),
+          ),
+          this.cachedMaterial("linemat", () =>
+            new THREE.MeshBasicMaterial({ color: "#ffe56a" }),
+          ),
         );
         line.position.set(x, 0.025, 0);
         floorGroup.add(line);
       }
   }
   private addFinish(group: THREE.Group, chunk: Chunk) {
-    const material = new THREE.MeshStandardMaterial({
-      color: STAGES[this.stageIndex].rail,
-      roughness: 0.4,
-      envMapIntensity: 0.1,
-    });
+    const rail = STAGES[this.stageIndex].rail;
+    const material = this.cachedMaterial(`finishmat:${this.stageIndex}`, () =>
+      new THREE.MeshStandardMaterial({
+        color: rail,
+        roughness: 0.4,
+        envMapIntensity: 0.1,
+      }),
+    );
+    const postGeometry = this.cachedGeometry("finishpost", () =>
+      new RoundedBoxGeometry(0.28, 4, 0.3, 2, 0.1),
+    );
     for (const x of [-3.45, 3.45]) {
-      const post = new THREE.Mesh(
-        new RoundedBoxGeometry(0.28, 4, 0.3, 2, 0.1),
-        material,
-      );
+      const post = new THREE.Mesh(postGeometry, material);
       post.position.set(x, 2.2, chunk.start - chunk.end);
       group.add(post);
     }
-    const canvas = document.createElement("canvas");
-    canvas.width = 1024;
-    canvas.height = 180;
-    const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = STAGES[this.stageIndex].rail;
-    ctx.fillRect(0, 0, 1024, 180);
-    ctx.fillStyle = "white";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = "900 82px Nunito,Arial";
-    ctx.fillText(
-      `FINISH  ✦  ${formatRank(STAGES[this.stageIndex].goalRank)}`,
-      512,
-      95,
-    );
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
+    let texture = this.finishTextures.get(this.stageIndex);
+    if (!texture) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1024;
+      canvas.height = 180;
+      const ctx = canvas.getContext("2d")!;
+      ctx.fillStyle = rail;
+      ctx.fillRect(0, 0, 1024, 180);
+      ctx.fillStyle = "white";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "900 82px Nunito,Arial";
+      ctx.fillText(
+        `FINISH  ✦  ${formatRank(STAGES[this.stageIndex].goalRank)}`,
+        512,
+        95,
+      );
+      texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      this.finishTextures.set(this.stageIndex, texture);
+    }
     const banner = new THREE.Mesh(
-      new THREE.PlaneGeometry(6.9, 1.1),
-      new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide }),
+      this.cachedGeometry("finishbanner", () =>
+        new THREE.PlaneGeometry(6.9, 1.1),
+      ),
+      this.cachedMaterial(`finishbanner:${this.stageIndex}`, () =>
+        new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide }),
+      ),
     );
     banner.position.set(0, 3.7, chunk.start - chunk.end);
     group.add(banner);
+    const squareGeometry = this.cachedGeometry("finishsquare", () =>
+      new THREE.PlaneGeometry(0.76, 0.8),
+    );
+    const purple = this.cachedMaterial("finishsquare:purple", () =>
+      new THREE.MeshBasicMaterial({ color: "#584371" }),
+    );
+    const white = this.cachedMaterial("finishsquare:white", () =>
+      new THREE.MeshBasicMaterial({ color: "#fff" }),
+    );
     for (let i = 0; i < 10; i++) {
       const square = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.76, 0.8),
-        new THREE.MeshBasicMaterial({ color: i % 2 ? "#584371" : "#fff" }),
+        squareGeometry,
+        i % 2 ? purple : white,
       );
       square.rotation.x = -Math.PI / 2;
       square.position.set((i - 4.5) * 0.76, 0.415, chunk.start - chunk.end);
@@ -674,71 +758,95 @@ export class GameView {
   }
   private createObstacle(object: CourseObject) {
     const group = new THREE.Group();
+    const widthKey = object.width.toFixed(3);
     if (object.kind === "spike") {
       const count = Math.max(2, Math.round(object.width * 4));
-      const geometry = new THREE.ConeGeometry(0.24, 0.83, 12),
-        material = new THREE.MeshStandardMaterial({
+      const geometry = this.cachedGeometry("spikecone", () =>
+        new THREE.ConeGeometry(0.24, 0.83, 12),
+      );
+      const material = this.cachedMaterial("spikemat", () =>
+        new THREE.MeshStandardMaterial({
           color: "#f52750",
           roughness: 0.32,
           envMapIntensity: 0.1,
-        });
+        }),
+      );
       for (let i = 0; i < count; i++) {
         const cone = new THREE.Mesh(geometry, material);
         cone.position.set((i - (count - 1) / 2) * 0.43, 0.16, 0);
         group.add(cone);
       }
       const base = new THREE.Mesh(
-        new RoundedBoxGeometry(object.width * 2, 0.1, 0.78, 2, 0.06),
-        new THREE.MeshStandardMaterial({
-          color: "#e3234a",
-          envMapIntensity: 0.1,
-        }),
+        this.cachedGeometry(`spikebase:${widthKey}`, () =>
+          new RoundedBoxGeometry(object.width * 2, 0.1, 0.78, 2, 0.06),
+        ),
+        this.cachedMaterial("spikebasemat", () =>
+          new THREE.MeshStandardMaterial({
+            color: "#e3234a",
+            envMapIntensity: 0.1,
+          }),
+        ),
       );
       base.position.y = -0.23;
       group.add(base);
     } else if (object.kind === "jump") {
       const pad = new THREE.Mesh(
-        new RoundedBoxGeometry(object.width * 2, 0.11, 1, 2, 0.06),
-        new THREE.MeshStandardMaterial({
-          color: "#ffcf37",
-          emissive: "#654900",
-          emissiveIntensity: 0.12,
-          envMapIntensity: 0.1,
-        }),
+        this.cachedGeometry(`jumppad:${widthKey}`, () =>
+          new RoundedBoxGeometry(object.width * 2, 0.11, 1, 2, 0.06),
+        ),
+        this.cachedMaterial("jumpmat", () =>
+          new THREE.MeshStandardMaterial({
+            color: "#ffcf37",
+            emissive: "#654900",
+            emissiveIntensity: 0.12,
+            envMapIntensity: 0.1,
+          }),
+        ),
       );
       group.add(pad);
+      const arrowGeometry = this.cachedGeometry("jumparrow", () =>
+        new THREE.ConeGeometry(0.19, 0.4, 3),
+      );
+      const arrowMaterial = this.cachedMaterial("jumpmat:arrow", () =>
+        new THREE.MeshBasicMaterial({ color: "#fff9da" }),
+      );
       for (const x of [-2, -1, 0, 1, 2]) {
-        const arrow = new THREE.Mesh(
-          new THREE.ConeGeometry(0.19, 0.4, 3),
-          new THREE.MeshBasicMaterial({ color: "#fff9da" }),
-        );
+        const arrow = new THREE.Mesh(arrowGeometry, arrowMaterial);
         arrow.rotation.x = -Math.PI / 2;
         arrow.position.set(x, 0.1, 0);
         group.add(arrow);
       }
     } else {
-      const material = new THREE.MeshStandardMaterial({
-        color: object.kind === "bumper" ? "#f078a9" : "#304c5b",
-        roughness: 0.3,
-        envMapIntensity: 0.15,
-      });
+      const kind = object.kind === "bumper" ? "bumper" : "gate";
+      const material = this.cachedMaterial(`polemat:${kind}`, () =>
+        new THREE.MeshStandardMaterial({
+          color: kind === "bumper" ? "#f078a9" : "#304c5b",
+          roughness: 0.3,
+          envMapIntensity: 0.15,
+        }),
+      );
       const pole = new THREE.Mesh(
-        new THREE.CylinderGeometry(object.width, object.width, 2.3, 20),
+        this.cachedGeometry(`pole:${kind}:${widthKey}`, () =>
+          new THREE.CylinderGeometry(object.width, object.width, 2.3, 20),
+        ),
         material,
       );
       group.add(pole);
+      const ringGeometry = this.cachedGeometry(`ring:${widthKey}`, () =>
+        new THREE.CylinderGeometry(
+          object.width + 0.02,
+          object.width + 0.02,
+          0.13,
+          20,
+        ),
+      );
+      const ringMaterial = this.cachedMaterial(`ringmat:${kind}`, () =>
+        new THREE.MeshBasicMaterial({
+          color: kind === "bumper" ? "#fff3a5" : "#7fe3dc",
+        }),
+      );
       for (const y of [-0.8, 0.8]) {
-        const ring = new THREE.Mesh(
-          new THREE.CylinderGeometry(
-            object.width + 0.02,
-            object.width + 0.02,
-            0.13,
-            20,
-          ),
-          new THREE.MeshBasicMaterial({
-            color: object.kind === "bumper" ? "#fff3a5" : "#7fe3dc",
-          }),
-        );
+        const ring = new THREE.Mesh(ringGeometry, ringMaterial);
         ring.position.y = y;
         group.add(ring);
       }
@@ -749,6 +857,9 @@ export class GameView {
   reset(sim: Simulation) {
     for (const group of this.chunks.values()) this.disposeGroup(group);
     this.chunks.clear();
+    for (const group of this.pendingDisposal) this.disposeGroup(group);
+    this.pendingDisposal.length = 0;
+    this.createdChunk = false;
     for (const ball of this.balls.values()) this.disposeBall(ball);
     this.balls.clear();
     for (const group of this.obstacles.values()) this.disposeGroup(group);
@@ -773,11 +884,12 @@ export class GameView {
     this.sync(sim);
   }
   private sync(sim: Simulation) {
+    this.createdChunk = false;
     this.aliveChunks.clear();
     for (const c of sim.chunks) this.aliveChunks.add(c.id);
     for (const [id, group] of this.chunks)
       if (!this.aliveChunks.has(id)) {
-        this.disposeGroup(group);
+        this.pendingDisposal.push(group);
         this.chunks.delete(id);
       }
     this.aliveObjects.clear();
@@ -789,18 +901,25 @@ export class GameView {
         if (sim.mode === "normal") this.addFinish(group, chunk);
         this.scene.add(group);
         this.chunks.set(chunk.id, group);
+        this.createdChunk = true;
       }
       this.chunks.get(chunk.id)!.position.z = sim.physics.origin - chunk.start;
       for (const object of chunk.objects) {
         if (object.consumed) continue;
         objectIds.add(object.id);
         if (object.kind === "ball" || object.kind === "wild") {
-          if (!this.balls.has(object.id)) {
+          if (
+            !this.balls.has(object.id) &&
+            sim.physics.objectPose(object.id)
+          ) {
             const ball = this.createBall(object.rank, object.kind === "wild");
             this.scene.add(ball.group);
             this.balls.set(object.id, ball);
           }
-        } else if (!this.obstacles.has(object.id))
+        } else if (
+          !this.obstacles.has(object.id) &&
+          sim.physics.objectPose(object.id)
+        )
           this.obstacles.set(object.id, this.createObstacle(object));
       }
     }
@@ -814,6 +933,9 @@ export class GameView {
         this.disposeGroup(group);
         this.obstacles.delete(id);
       }
+    // Never build a fresh chunk and tear an old one down on the same frame;
+    // flush deferred removals on the next chunk-free frame instead.
+    if (!this.createdChunk) this.flushPendingDisposal();
   }
   resize(width: number, height: number) {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -987,8 +1109,13 @@ export class GameView {
   }
   render(sim: Simulation, dt: number, time: number) {
     if (this.origin !== sim.physics.origin) {
-      this.camZ += sim.physics.origin - this.origin;
-      this.clearParticles();
+      const shift = sim.physics.origin - this.origin;
+      this.camZ += shift;
+      // Keep live effects anchored to the rebased track instead of wiping them.
+      for (const particle of this.particlePool)
+        if (particle.active) particle.mesh.position.z += shift;
+      for (const shockwave of this.shockwavePool)
+        if (shockwave.active) shockwave.mesh.position.z += shift;
       this.origin = sim.physics.origin;
     }
     this.sync(sim);
