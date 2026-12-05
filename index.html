@@ -93,6 +93,11 @@
             <b>Stages</b><small>4 Curated Tracks</small>
           </button>
         </div>
+        <div class="difficulty-picker" role="group" aria-label="Difficulty">
+          <button id="diff-normal" aria-pressed="true">Normal</button
+          ><button id="diff-hard" aria-pressed="false">Hard</button
+          ><button id="diff-extraHard" aria-pressed="false">Extra Hard</button>
+        </div>
         <button id="stage-select" class="stage-select" hidden>
           <span
             ><small id="selected-stage-number">STAGE 01</small
@@ -165,6 +170,16 @@
             ></span
           ><input id="effects" type="checkbox" checked
         /></label>
+        <label for="speed-setting"
+          >Ball Speed <span id="speed-label">1.30x · Fast</span></label
+        ><input
+          id="speed-setting"
+          type="range"
+          min="70"
+          max="200"
+          step="5"
+          value="130"
+        />
         <label for="volume">Volume <span id="volume-label">70%</span></label
         ><input id="volume" type="range" min="0" max="100" value="70" />
         <label class="toggle-row" for="clean-hud"
@@ -173,6 +188,13 @@
               >Hide extra HUD panels for clean Shorts / Live videos.</small
             ></span
           ><input id="clean-hud" type="checkbox"
+        /></label>
+        <label class="toggle-row" for="face-setting"
+          ><span
+            >😎 Expressive Ball Face<small
+              >Reactive 2D cartoon eyes, grin &amp; crown at 2048+.</small
+            ></span
+          ><input id="face-setting" type="checkbox" checked
         /></label>
         <label class="toggle-row" for="eyes"
           ><span

@@ -1,4 +1,4 @@
-import { STAGES, type Mode } from "./course";
+import { STAGES, type Difficulty, type Mode } from "./course";
 export interface Progress {
   version: 2;
   stars: number[];
@@ -6,10 +6,13 @@ export interface Progress {
   endlessDistance: number;
   endlessRank: number;
   mode: Mode;
+  difficulty: Difficulty;
   stage: number;
   sound: boolean;
   bgm: boolean;
   volume: number;
+  ballSpeed: number;
+  ballFace: boolean;
   eyes: boolean;
   reducedMotion: boolean;
   autoPilot: boolean;
@@ -31,6 +34,14 @@ export function cleanProgress(value: unknown, reducedMotion = false): Progress {
       : 0,
   );
   const stage = Math.floor(finite("stage", 0, STAGES.length - 1));
+  const difficulty: Difficulty =
+    data.difficulty === "hard" || data.difficulty === "extraHard"
+      ? data.difficulty
+      : "normal";
+  const rawSpeed =
+    typeof data.ballSpeed === "number" && Number.isFinite(data.ballSpeed)
+      ? data.ballSpeed
+      : 1.3;
   return {
     version: 2,
     stars,
@@ -38,10 +49,13 @@ export function cleanProgress(value: unknown, reducedMotion = false): Progress {
     endlessDistance: finite("endlessDistance", 0, 1e12),
     endlessRank: Math.floor(finite("endlessRank", 4, 1000000)),
     mode: data.mode === "normal" ? "normal" : "endless",
+    difficulty,
     stage: stage === 0 || stars[stage - 1] > 0 ? stage : 0,
     sound: typeof data.sound === "boolean" ? data.sound : true,
     bgm: typeof data.bgm === "boolean" ? data.bgm : true,
     volume: finite("volume", 0.7, 1),
+    ballSpeed: Math.max(0.7, Math.min(2.0, rawSpeed)),
+    ballFace: typeof data.ballFace === "boolean" ? data.ballFace : true,
     eyes: data.eyes === true,
     reducedMotion:
       typeof data.reducedMotion === "boolean"

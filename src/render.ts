@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import {
   STAGES,
   ENDLESS_THEMES,
@@ -16,14 +15,16 @@ import type { Pose } from "./physics";
 
 interface BallView {
   group: THREE.Group;
-  sphere: THREE.Mesh<THREE.SphereGeometry, THREE.MeshPhysicalMaterial>;
+  sphere: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>;
   label: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   shadow: THREE.Mesh;
   rank: number;
   wild: boolean;
 }
-const MAX_PARTICLES = 110;
-const MAX_SHOCKWAVES = 10;
+const MAX_PARTICLES = 45;
+const MAX_SHOCKWAVES = 6;
+
+type FaceMood = "happy" | "excited" | "scared" | "cool";
 
 interface ParticleSlot {
   mesh: THREE.Mesh<THREE.IcosahedronGeometry, THREE.MeshBasicMaterial>;
@@ -31,8 +32,9 @@ interface ParticleSlot {
   vy: number;
   vz: number;
   life: number;
+  maxLife: number;
+  baseScale: number;
   active: boolean;
-  scaleDecay: boolean;
 }
 interface ShockwaveSlot {
   mesh: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>;
@@ -47,16 +49,37 @@ export class GameView {
   private readonly balls = new Map<number, BallView>();
   private readonly obstacles = new Map<number, THREE.Group>();
   private readonly textures = new Map<string, THREE.CanvasTexture>();
-  private readonly sphereGeometry = new THREE.SphereGeometry(1, 40, 28);
+  private readonly sphereGeometry = new THREE.SphereGeometry(1, 22, 16);
+  private readonly bandGeometry = new THREE.TorusGeometry(0.999, 0.013, 5, 36);
+  private readonly bandMaterial = new THREE.MeshBasicMaterial({
+    color: "#ffffff",
+    transparent: true,
+    opacity: 0.28,
+  });
+  private readonly dotGeometry = new THREE.SphereGeometry(0.055, 6, 5);
+  private readonly dotMaterial = new THREE.MeshBasicMaterial({
+    color: "#ffffff",
+    transparent: true,
+    opacity: 0.58,
+  });
+  private readonly labelGeometry: THREE.PlaneGeometry;
   private readonly particleGeometry = new THREE.IcosahedronGeometry(0.085, 0);
+  private readonly particleMaterials = new Map<
+    string,
+    THREE.MeshBasicMaterial
+  >();
   private readonly shadowGeometry = new THREE.PlaneGeometry(1, 1);
   private readonly shadowMaterial: THREE.MeshBasicMaterial;
+  private readonly faceTextures: Record<FaceMood, THREE.CanvasTexture>;
+  private readonly crownTexture: THREE.CanvasTexture;
+  private readonly faceSprite: THREE.Sprite;
+  private readonly crownSprite: THREE.Sprite;
   private readonly player: BallView;
   private readonly water: THREE.ShaderMaterial;
   private readonly sea: THREE.Mesh;
   private readonly particlePool: ParticleSlot[] = [];
   private readonly shockwavePool: ShockwaveSlot[] = [];
-  private readonly ringGeometry = new THREE.TorusGeometry(1, 0.09, 10, 36);
+  private readonly ringGeometry = new THREE.TorusGeometry(1, 0.09, 8, 28);
   private readonly aliveChunks = new Set<number>();
   private readonly aliveObjects = new Set<number>();
   private readonly projVec = new THREE.Vector3();
@@ -64,6 +87,10 @@ export class GameView {
   private readonly targetSky = new THREE.Color("#bdebf3");
   private readonly targetWater = new THREE.Color("#86d6e6");
   private eyes = false;
+  private faceEnabled = true;
+  private faceMood: FaceMood = "happy";
+  private excitedUntil = 0;
+  private scaredUntil = 0;
   private pulse = 0;
   private shake = 0;
   private origin = 0;
@@ -79,24 +106,38 @@ export class GameView {
       antialias: true,
       powerPreference: "high-performance",
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
     container.append(this.renderer.domElement);
     this.scene.background = new THREE.Color("#bdebf3");
     this.scene.fog = new THREE.Fog("#bdebf3", 50, 110);
-    const pmrem = new THREE.PMREMGenerator(this.renderer),
-      room = new RoomEnvironment();
-    this.scene.environment = pmrem.fromScene(room, 0.04).texture;
-    room.dispose();
-    pmrem.dispose();
-    this.scene.add(new THREE.HemisphereLight("#ffffff", "#86c6d0", 0.8));
-    const light = new THREE.DirectionalLight("#ffffff", 1.6);
+    this.scene.add(new THREE.HemisphereLight("#ffffff", "#88cad6", 1.05));
+    const light = new THREE.DirectionalLight("#ffffff", 1.45);
     light.position.set(-8, 14, 8);
     this.scene.add(light);
-    const rim = new THREE.DirectionalLight("#e6dfff", 0.65);
+    const rim = new THREE.DirectionalLight("#ede6ff", 0.65);
     rim.position.set(7, 5, -15);
     this.scene.add(rim);
+
+    // Pre-build shared curved label geometry once
+    const lg = new THREE.PlaneGeometry(1.65, 1.05, 14, 10);
+    const lpos = lg.attributes.position;
+    const lp = new THREE.Vector3();
+    for (let i = 0; i < lpos.count; i++) {
+      lp.set(lpos.getX(i), lpos.getY(i), 1).normalize().multiplyScalar(1.008);
+      lpos.setXYZ(i, lp.x, lp.y, lp.z);
+    }
+    lg.computeVertexNormals();
+    this.labelGeometry = lg;
+
+    this.faceTextures = {
+      happy: this.buildFaceTexture("happy"),
+      excited: this.buildFaceTexture("excited"),
+      scared: this.buildFaceTexture("scared"),
+      cool: this.buildFaceTexture("cool"),
+    };
+    this.crownTexture = this.buildCrownTexture();
     const canvas = document.createElement("canvas");
     canvas.width = 128;
     canvas.height = 128;
@@ -125,11 +166,9 @@ export class GameView {
     this.sea.rotation.x = -Math.PI / 2;
     this.sea.position.y = -1.2;
     this.scene.add(this.sea);
+    const fallbackParticleMat = this.sharedParticleMaterial("#ffffff");
     for (let i = 0; i < MAX_PARTICLES; i++) {
-      const mesh = new THREE.Mesh(
-        this.particleGeometry,
-        new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true }),
-      );
+      const mesh = new THREE.Mesh(this.particleGeometry, fallbackParticleMat);
       mesh.visible = false;
       this.scene.add(mesh);
       this.particlePool.push({
@@ -138,8 +177,9 @@ export class GameView {
         vy: 0,
         vz: 0,
         life: 0,
+        maxLife: 1,
+        baseScale: 1,
         active: false,
-        scaleDecay: false,
       });
     }
     for (let i = 0; i < MAX_SHOCKWAVES; i++) {
@@ -158,9 +198,194 @@ export class GameView {
       this.shockwavePool.push({ mesh, life: 0, active: false });
     }
     this.player = this.createBall(4);
+    this.faceSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: this.faceTextures.happy,
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
+    this.crownSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: this.crownTexture,
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
+    this.crownSprite.visible = false;
+    this.player.group.add(this.faceSprite, this.crownSprite);
     this.scene.add(this.player.group, this.player.shadow);
     this.resize(container.clientWidth, container.clientHeight);
   }
+  private buildFaceTexture(mood: FaceMood): THREE.CanvasTexture {
+    const canvas = document.createElement("canvas");
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext("2d")!;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    if (mood === "happy") {
+      // Rosy cheeks
+      ctx.fillStyle = "rgba(255, 115, 150, 0.45)";
+      ctx.beginPath();
+      ctx.ellipse(64, 152, 22, 14, 0, 0, Math.PI * 2);
+      ctx.ellipse(192, 152, 22, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Glossy cute eyes
+      for (const ex of [84, 172]) {
+        ctx.fillStyle = "#162436";
+        ctx.beginPath();
+        ctx.ellipse(ex, 108, 19, 23, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(ex - 6, 99, 7, 0, Math.PI * 2);
+        ctx.arc(ex + 6, 116, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Cheerful smile
+      ctx.strokeStyle = "#162436";
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.arc(128, 134, 34, 0.18 * Math.PI, 0.82 * Math.PI);
+      ctx.stroke();
+    } else if (mood === "excited") {
+      // Golden star eyes
+      for (const ex of [82, 174]) {
+        ctx.fillStyle = "#ffe135";
+        ctx.strokeStyle = "#1b283b";
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const rad = i % 2 === 0 ? 28 : 13;
+          const ang = (i * Math.PI) / 5 - Math.PI / 2;
+          const x = ex + Math.cos(ang) * rad;
+          const y = 104 + Math.sin(ang) * rad;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      // Big open happy grin
+      ctx.fillStyle = "#162436";
+      ctx.beginPath();
+      ctx.arc(128, 144, 38, 0, Math.PI);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#ff5f87";
+      ctx.beginPath();
+      ctx.ellipse(128, 170, 20, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (mood === "scared") {
+      // Wide shocked eyes
+      for (const ex of [82, 174]) {
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = "#162436";
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.ellipse(ex, 102, 24, 28, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#162436";
+        ctx.beginPath();
+        ctx.arc(ex, 105, 8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Sweat drop
+      ctx.fillStyle = "#62e6ff";
+      ctx.strokeStyle = "#162436";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(214, 52);
+      ctx.quadraticCurveTo(232, 82, 214, 92);
+      ctx.quadraticCurveTo(196, 82, 214, 52);
+      ctx.fill();
+      ctx.stroke();
+      // Shocked O mouth
+      ctx.fillStyle = "#162436";
+      ctx.beginPath();
+      ctx.ellipse(128, 168, 22, 27, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Cool sunglasses
+      ctx.fillStyle = "#151d2b";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 5;
+      for (const lx of [50, 138]) {
+        ctx.beginPath();
+        ctx.roundRect(lx, 84, 68, 42, 12);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.fillRect(114, 96, 28, 10);
+      // Glint lines
+      ctx.strokeStyle = "rgba(255,255,255,0.6)";
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(64, 96);
+      ctx.lineTo(82, 114);
+      ctx.moveTo(152, 96);
+      ctx.lineTo(170, 114);
+      ctx.stroke();
+      // Confident smirk
+      ctx.strokeStyle = "#162436";
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(96, 158);
+      ctx.quadraticCurveTo(132, 174, 166, 146);
+      ctx.stroke();
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  private buildCrownTexture(): THREE.CanvasTexture {
+    const canvas = document.createElement("canvas");
+    canvas.width = 160;
+    canvas.height = 128;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#ffd60a";
+    ctx.strokeStyle = "#8a5200";
+    ctx.lineWidth = 7;
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(22, 102);
+    ctx.lineTo(14, 38);
+    ctx.lineTo(52, 66);
+    ctx.lineTo(80, 22);
+    ctx.lineTo(108, 66);
+    ctx.lineTo(146, 38);
+    ctx.lineTo(138, 102);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#ff2a6d";
+    ctx.beginPath();
+    ctx.arc(80, 76, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#00d2ff";
+    ctx.beginPath();
+    ctx.arc(46, 80, 6, 0, Math.PI * 2);
+    ctx.arc(114, 80, 6, 0, Math.PI * 2);
+    ctx.fill();
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  setFaceEnabled(enabled: boolean) {
+    this.faceEnabled = enabled;
+    if (!enabled) {
+      this.faceSprite.visible = false;
+      this.crownSprite.visible = false;
+    }
+  }
+
   private labelTexture(text: string): THREE.CanvasTexture {
     const key = `label:${text}:${this.eyes}`;
     const existing = this.textures.get(key);
@@ -248,27 +473,17 @@ export class GameView {
     return texture;
   }
   private createBall(rank: number, wild = false): BallView {
-    const group = new THREE.Group(),
-      material = new THREE.MeshPhysicalMaterial({
-        color: wild || rank >= 11 ? "#ffffff" : colorOfRank(rank),
-        map: wild || rank >= 11 ? this.rainbow() : null,
-        roughness: 0.22,
-        metalness: 0,
-        clearcoat: 0.7,
-        clearcoatRoughness: 0.18,
-        envMapIntensity: 0.25,
-      });
+    const group = new THREE.Group();
+    const material = new THREE.MeshStandardMaterial({
+      color: wild ? "#ffffff" : colorOfRank(rank),
+      map: wild ? this.rainbow() : null,
+      roughness: 0.25,
+      metalness: 0.05,
+    });
     const sphere = new THREE.Mesh(this.sphereGeometry, material);
     group.add(sphere);
     for (let i = 0; i < 2; i++) {
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(0.999, 0.013, 6, 80),
-        new THREE.MeshBasicMaterial({
-          color: "#ffffff",
-          transparent: true,
-          opacity: 0.3,
-        }),
-      );
+      const ring = new THREE.Mesh(this.bandGeometry, this.bandMaterial);
       ring.rotation.set(i ? Math.PI / 3 : Math.PI / 2, i ? Math.PI / 4 : 0, 0);
       sphere.add(ring);
     }
@@ -277,33 +492,15 @@ export class GameView {
       [-0.68, 0.6, -0.4],
       [0.1, -0.6, 0.79],
     ]) {
-      const dot = new THREE.Mesh(
-        new THREE.SphereGeometry(0.055, 8, 6),
-        new THREE.MeshBasicMaterial({
-          color: "#ffffff",
-          transparent: true,
-          opacity: 0.6,
-        }),
-      );
+      const dot = new THREE.Mesh(this.dotGeometry, this.dotMaterial);
       dot.position
         .set(point[0], point[1], point[2])
         .normalize()
         .multiplyScalar(1.001);
       sphere.add(dot);
     }
-    const labelGeometry = new THREE.PlaneGeometry(1.65, 1.05, 20, 14);
-    const positions = labelGeometry.attributes.position;
-    const point = new THREE.Vector3();
-    for (let i = 0; i < positions.count; i++) {
-      point
-        .set(positions.getX(i), positions.getY(i), 1)
-        .normalize()
-        .multiplyScalar(1.008);
-      positions.setXYZ(i, point.x, point.y, point.z);
-    }
-    labelGeometry.computeVertexNormals();
     const label = new THREE.Mesh(
-      labelGeometry,
+      this.labelGeometry,
       new THREE.MeshBasicMaterial({
         map: this.labelTexture(wild ? "×2" : formatRank(rank)),
         transparent: true,
@@ -321,15 +518,7 @@ export class GameView {
   private disposeBall(ball: BallView) {
     this.scene.remove(ball.group, ball.shadow);
     ball.sphere.material.dispose();
-    const geometries = new Set<THREE.BufferGeometry>();
-    const materials = new Set<THREE.Material>();
-    for (const child of ball.sphere.children)
-      if (child instanceof THREE.Mesh) {
-        geometries.add(child.geometry);
-        materials.add(child.material);
-      }
-    geometries.forEach((geometry) => geometry.dispose());
-    materials.forEach((material) => material.dispose());
+    ball.label.material.dispose();
   }
 
   private disposeGroup(group: THREE.Group) {
@@ -567,6 +756,9 @@ export class GameView {
     this.clearParticles();
     this.pulse = 0;
     this.shake = 0;
+    this.excitedUntil = 0;
+    this.scaredUntil = 0;
+    this.faceMood = "happy";
     this.origin = 0;
     this.stageIndex = sim.stageIndex;
     const theme = sim.stage;
@@ -624,7 +816,7 @@ export class GameView {
       }
   }
   resize(width: number, height: number) {
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(width, height);
     this.camera.aspect = width / Math.max(1, height);
     this.camera.fov = width / height < 0.65 ? 53 : 44;
@@ -633,11 +825,13 @@ export class GameView {
   onEvent(event: GameEvent, sim: Simulation) {
     const z = sim.physics.origin - event.distance;
     if (event.type === "merge") {
+      this.excitedUntil = 0.8;
       this.pulse = 0.34;
       this.burst(event.x, z, colorOfRank(event.rank), 24);
       this.spawnShockwave(event.x, z, colorOfRank(event.rank));
     }
     if (event.type === "milestone") {
+      this.excitedUntil = 0.95;
       this.pulse = 0.45;
       this.shake = 0.14;
       for (const c of ["#ffdc25", "#f344be", "#00d7e8", "#7cdf2b"]) {
@@ -646,6 +840,7 @@ export class GameView {
       this.spawnShockwave(event.x, z, "#ffdc25");
     }
     if (event.type === "shield") {
+      this.scaredUntil = 0.65;
       this.pulse = 0.25;
       this.burst(event.x, z, "#00f0ff", 18);
       this.spawnShockwave(event.x, z, "#00f0ff");
@@ -660,13 +855,17 @@ export class GameView {
       this.burst(event.x, z, "#ffe64f", 14);
     }
     if (event.type === "damage") {
+      this.scaredUntil = 0.7;
       this.shake = 0.2;
       this.burst(event.x, z, "#ff4563", 14);
     }
     if (event.type === "land") this.shake = 0.09;
     if (event.type === "finish" && sim.phase === "won")
       this.burst(event.x, z, "#ac8aff", 60);
-    if (event.type === "fall") this.burst(event.x, z, "#dcf7ff", 35);
+    if (event.type === "fall") {
+      this.scaredUntil = 0.85;
+      this.burst(event.x, z, "#dcf7ff", 24);
+    }
   }
   projectScreen(x: number, y: number, z: number): { x: number; y: number } {
     this.projVec.set(x, y, z).project(this.camera);
@@ -697,42 +896,58 @@ export class GameView {
     }
     return null;
   }
+  private sharedParticleMaterial(color: string): THREE.MeshBasicMaterial {
+    let mat = this.particleMaterials.get(color);
+    if (!mat) {
+      if (this.particleMaterials.size >= 32) {
+        const oldestKey = this.particleMaterials.keys().next().value;
+        if (oldestKey) {
+          this.particleMaterials.get(oldestKey)?.dispose();
+          this.particleMaterials.delete(oldestKey);
+        }
+      }
+      mat = new THREE.MeshBasicMaterial({ color });
+      this.particleMaterials.set(color, mat);
+    }
+    return mat;
+  }
   private spawnTrail(x: number, y: number, z: number, color: string) {
     if (this.reducedMotion) return;
     const slot = this.allocParticle();
     if (!slot) return;
     slot.active = true;
-    slot.life = 0.48;
-    slot.scaleDecay = true;
+    slot.life = 0.45;
+    slot.maxLife = 0.45;
+    slot.baseScale = 0.95;
     slot.vx = (Math.random() - 0.5) * 0.8;
     slot.vy = 0.5 + Math.random() * 0.8;
     slot.vz = 1.2;
-    slot.mesh.material.color.set(color);
-    slot.mesh.material.opacity = 0.72;
+    slot.mesh.material = this.sharedParticleMaterial(color);
     slot.mesh.position.set(
       x + (Math.random() - 0.5) * 0.45,
       Math.max(0.18, y - 0.15 + (Math.random() - 0.5) * 0.25),
       z + 0.35,
     );
-    slot.mesh.scale.setScalar(0.85);
+    slot.mesh.scale.setScalar(0.95);
     slot.mesh.visible = true;
   }
   private burst(x: number, z: number, color: string, count: number) {
     if (this.reducedMotion) return;
-    const capped = Math.min(count, 26);
+    const mat = this.sharedParticleMaterial(color);
+    const capped = Math.min(count, 18);
     for (let i = 0; i < capped; i++) {
       const slot = this.allocParticle();
       if (!slot) break;
       slot.active = true;
-      slot.life = 0.95;
-      slot.scaleDecay = false;
+      slot.life = 0.78;
+      slot.maxLife = 0.78;
+      slot.baseScale = 1.15;
       slot.vx = (Math.random() - 0.5) * 5;
       slot.vy = 2 + Math.random() * 4;
       slot.vz = (Math.random() - 0.5) * 4;
-      slot.mesh.material.color.set(color);
-      slot.mesh.material.opacity = 0.95;
+      slot.mesh.material = mat;
       slot.mesh.position.set(x, 1, z);
-      slot.mesh.scale.setScalar(1);
+      slot.mesh.scale.setScalar(1.15);
       slot.mesh.visible = true;
     }
   }
@@ -751,9 +966,12 @@ export class GameView {
   private updateBall(ball: BallView, pose: Pose, rank: number, pulse = 1) {
     if (ball.rank !== rank) {
       ball.rank = rank;
-      ball.sphere.material.color.set(rank >= 11 ? "#fff" : colorOfRank(rank));
-      ball.sphere.material.map = rank >= 11 ? this.rainbow() : null;
-      ball.sphere.material.needsUpdate = true;
+      ball.sphere.material.color.set(ball.wild ? "#ffffff" : colorOfRank(rank));
+      const desiredMap = ball.wild ? this.rainbow() : null;
+      if (ball.sphere.material.map !== desiredMap) {
+        ball.sphere.material.map = desiredMap;
+        ball.sphere.material.needsUpdate = true;
+      }
       ball.label.material.map = this.labelTexture(
         ball.wild ? "×2" : formatRank(rank),
       );
@@ -778,6 +996,8 @@ export class GameView {
     const pose = sim.physics.pose();
     this.pulse = Math.max(0, this.pulse - dt);
     this.shake = Math.max(0, this.shake - dt);
+    this.excitedUntil = Math.max(0, this.excitedUntil - dt);
+    this.scaredUntil = Math.max(0, this.scaredUntil - dt);
     const h = this.renderer.domElement.clientHeight,
       readyLook =
         this.camera.aspect < 0.8
@@ -812,6 +1032,40 @@ export class GameView {
           ? 0
           : Math.sin((this.pulse / 0.3) * Math.PI) * 0.13),
     );
+    if (this.faceEnabled) {
+      const r = radiusOfRank(sim.rank);
+      const nextMood: FaceMood =
+        this.scaredUntil > 0 || sim.nearDanger
+          ? "scared"
+          : this.excitedUntil > 0
+            ? "excited"
+            : sim.rank >= 11 || sim.speedMultiplier >= 1.5
+              ? "cool"
+              : "happy";
+      if (nextMood !== this.faceMood) {
+        this.faceMood = nextMood;
+        (this.faceSprite.material as THREE.SpriteMaterial).map =
+          this.faceTextures[nextMood];
+      }
+      this.faceSprite.visible = true;
+      this.faceSprite.position.set(0, r * 0.55, r * 0.78);
+      const fsScale = r * 0.9;
+      this.faceSprite.scale.set(fsScale, fsScale, 1);
+
+      const hasCrown = sim.rank >= 11;
+      this.crownSprite.visible = hasCrown;
+      if (hasCrown) {
+        this.crownSprite.position.set(
+          0,
+          r * 1.42 + Math.sin(time * 5) * 0.04,
+          0,
+        );
+        this.crownSprite.scale.set(r * 0.72, r * 0.58, 1);
+      }
+    } else {
+      this.faceSprite.visible = false;
+      this.crownSprite.visible = false;
+    }
     for (const [id, ball] of this.balls) {
       const p = sim.physics.objectPose(id);
       if (p) {
@@ -843,10 +1097,7 @@ export class GameView {
       this.trailTimer += dt;
       if (this.trailTimer >= 0.045) {
         this.trailTimer = 0;
-        const trailColor =
-          sim.rank >= 11
-            ? colorOfRank(Math.floor(time * 6) + 1)
-            : colorOfRank(sim.rank);
+        const trailColor = colorOfRank(sim.rank);
         this.spawnTrail(pose.x, pose.y, pose.z, trailColor);
       }
     }
@@ -871,14 +1122,12 @@ export class GameView {
         pt.mesh.visible = false;
         continue;
       }
-      if (!pt.scaleDecay) pt.vy -= dt * 8;
+      if (pt.maxLife > 0.5) pt.vy -= dt * 8;
       pt.mesh.position.x += pt.vx * dt;
       pt.mesh.position.y += pt.vy * dt;
       pt.mesh.position.z += pt.vz * dt;
-      if (pt.scaleDecay) {
-        pt.mesh.scale.setScalar(Math.max(0.01, pt.life * 1.6));
-      }
-      pt.mesh.material.opacity = pt.life;
+      const ratio = pt.life / pt.maxLife;
+      pt.mesh.scale.setScalar(Math.max(0.05, ratio * pt.baseScale));
     }
     this.renderer.render(this.scene, this.camera);
   }

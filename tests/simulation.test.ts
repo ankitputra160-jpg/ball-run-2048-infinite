@@ -5,13 +5,14 @@ import { Simulation, type GameEvent } from "../src/simulation.ts";
 import {
   STAGES,
   createChunk,
+  colorOfRank,
   formatRank,
   radiusOfRank,
   type Chunk,
   type CourseObject,
 } from "../src/course.ts";
 import { cleanProgress, unlocked } from "../src/progress.ts";
-import { SFX_CATALOG } from "../src/audio.ts";
+import { CORE_SFX_FILES, SFX_CATALOG } from "../src/audio.ts";
 import { existsSync, statSync } from "node:fs";
 before(async () => {
   await Physics.init();
@@ -372,4 +373,67 @@ test("All 24 trimmed & normalized SFX assets exist in public/sfx/", () => {
     assert.ok(existsSync(rel), `Missing SFX asset: ${rel}`);
     assert.ok(statSync(rel).size > 1000, `Empty SFX asset: ${rel}`);
   }
+});
+
+test("All 15 core SFX assets exist in public/sfx/core/", () => {
+  assert.equal(CORE_SFX_FILES.length, 15);
+  for (const name of CORE_SFX_FILES) {
+    const rel = `public/sfx/core/${name}.mp3`;
+    assert.ok(existsSync(rel), `Missing core SFX asset: ${rel}`);
+    assert.ok(statSync(rel).size > 1000, `Empty core SFX asset: ${rel}`);
+  }
+});
+
+test("Every consecutive number rank produces a distinct vibrant color", () => {
+  for (let r = 1; r <= 30; r++) {
+    const curr = colorOfRank(r);
+    const next = colorOfRank(r + 1);
+    assert.match(curr, /^#[0-9a-f]{6}$/i);
+    assert.notEqual(curr, next, `Rank ${r} and ${r + 1} collided on ${curr}`);
+  }
+});
+
+test("Hard and Extra Hard difficulties increase obstacle density and speed", () => {
+  const normalChunk = createChunk(0, 0, 0, "endless", 4, "normal");
+  const hardChunk = createChunk(0, 0, 0, "endless", 4, "hard");
+  const extraChunk = createChunk(0, 0, 0, "endless", 4, "extraHard");
+  const spikes = (c: Chunk) =>
+    c.objects.filter((o) => o.kind === "spike").length;
+  const bumpers = (c: Chunk) =>
+    c.objects.filter((o) => o.kind === "bumper").length;
+  assert.ok(spikes(hardChunk) > spikes(normalChunk));
+  assert.ok(spikes(extraChunk) >= spikes(hardChunk));
+  assert.ok(bumpers(hardChunk) >= 1);
+  assert.ok(bumpers(extraChunk) >= 2);
+});
+
+test("Ball speed multiplier and Hard/Extra Hard Auto-Pilot run cleanly", () => {
+  for (const diff of ["hard", "extraHard"] as const) {
+    const sim = new Simulation();
+    try {
+      sim.reset("endless", 0, diff);
+      sim.autoPilot = true;
+      sim.speedMultiplier = 1.3;
+      const baseSpeed = sim.speed;
+      sim.speedMultiplier = 2.0;
+      assert.ok(sim.speed > baseSpeed * 1.4);
+      sim.speedMultiplier = 1.3;
+      sim.start();
+      let merges = 0;
+      for (let i = 0; i < 3600 && !sim.finished; i++) {
+        for (const e of sim.update(1 / 60)) {
+          if (e.type === "merge") merges++;
+        }
+      }
+      assert.equal(sim.phase, "running");
+      assert.ok(sim.distance > 350);
+      assert.ok(merges >= 4);
+    } finally {
+      sim.dispose();
+    }
+  }
+  const defaults = cleanProgress({});
+  assert.equal(defaults.difficulty, "normal");
+  assert.equal(defaults.ballSpeed, 1.3);
+  assert.equal(defaults.ballFace, true);
 });

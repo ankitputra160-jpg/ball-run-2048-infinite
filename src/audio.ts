@@ -11,6 +11,24 @@ export type Sound =
   | "checkpoint"
   | "click";
 
+export const CORE_SFX_FILES = [
+  "merge_pop_1",
+  "merge_pop_2",
+  "merge_pop_3",
+  "merge_pop_4",
+  "merge_pop_5",
+  "merge_pop_6",
+  "merge_pop_7",
+  "merge_pop_8",
+  "wrong_ball_tok",
+  "spike_hit",
+  "water_splash",
+  "jump_boing",
+  "land_thump",
+  "checkpoint_ding",
+  "level_complete",
+] as const;
+
 type SfxCategory = "accent" | "streak" | "celebrate" | "react";
 
 interface SfxClip {
@@ -22,48 +40,48 @@ interface SfxClip {
 }
 
 export const SFX_CATALOG: readonly SfxClip[] = [
-  // Short punchy / cartoon / whistle / pop accents
+  // Short punchy / cartoon / whistle / pop accents (subtle highlights)
   {
     id: "accent_cartoon_whistle",
     file: "./sfx/accent_cartoon_whistle.mp3",
     category: "accent",
     voice: false,
-    gain: 0.88,
+    gain: 0.36,
   },
   {
     id: "accent_anime_ahh",
     file: "./sfx/accent_anime_ahh.mp3",
     category: "accent",
     voice: false,
-    gain: 0.78,
+    gain: 0.34,
   },
   {
     id: "accent_slap_pop",
     file: "./sfx/accent_slap_pop.mp3",
     category: "accent",
     voice: false,
-    gain: 0.82,
+    gain: 0.35,
   },
   {
     id: "accent_vine_boom",
     file: "./sfx/accent_vine_boom.mp3",
     category: "accent",
     voice: false,
-    gain: 0.82,
+    gain: 0.35,
   },
   {
     id: "accent_huh",
     file: "./sfx/accent_huh.mp3",
     category: "accent",
     voice: true,
-    gain: 0.85,
+    gain: 0.38,
   },
   {
     id: "accent_aayein",
     file: "./sfx/accent_aayein.mp3",
     category: "accent",
     voice: true,
-    gain: 0.85,
+    gain: 0.38,
   },
 
   // Energetic percussion / fast-beat / hype streaks
@@ -72,35 +90,35 @@ export const SFX_CATALOG: readonly SfxClip[] = [
     file: "./sfx/streak_fast_beat.mp3",
     category: "streak",
     voice: false,
-    gain: 0.84,
+    gain: 0.36,
   },
   {
     id: "streak_gop_rhythm",
     file: "./sfx/streak_gop_rhythm.mp3",
     category: "streak",
     voice: false,
-    gain: 0.82,
+    gain: 0.35,
   },
   {
     id: "streak_tudum_beat",
     file: "./sfx/streak_tudum_beat.mp3",
     category: "streak",
     voice: false,
-    gain: 0.86,
+    gain: 0.36,
   },
   {
     id: "streak_chalo",
     file: "./sfx/streak_chalo.mp3",
     category: "streak",
     voice: true,
-    gain: 0.88,
+    gain: 0.38,
   },
   {
     id: "streak_yoooo_hype",
     file: "./sfx/streak_yoooo_hype.mp3",
     category: "streak",
     voice: true,
-    gain: 0.86,
+    gain: 0.36,
   },
 
   // Cheerful / celebration / fanfare milestones
@@ -109,21 +127,21 @@ export const SFX_CATALOG: readonly SfxClip[] = [
     file: "./sfx/celebrate_anime_wow.mp3",
     category: "celebrate",
     voice: true,
-    gain: 0.92,
+    gain: 0.4,
   },
   {
     id: "celebrate_kids_yay",
     file: "./sfx/celebrate_kids_yay.mp3",
     category: "celebrate",
     voice: true,
-    gain: 0.92,
+    gain: 0.4,
   },
   {
     id: "celebrate_brass_fanfare",
     file: "./sfx/celebrate_brass_fanfare.mp3",
     category: "celebrate",
     voice: false,
-    gain: 0.86,
+    gain: 0.38,
   },
 
   // Funny / meme / laugh / reaction / fail clips
@@ -132,70 +150,70 @@ export const SFX_CATALOG: readonly SfxClip[] = [
     file: "./sfx/react_cat_laugh.mp3",
     category: "react",
     voice: true,
-    gain: 0.88,
+    gain: 0.38,
   },
   {
     id: "react_funny_laugh",
     file: "./sfx/react_funny_laugh.mp3",
     category: "react",
     voice: true,
-    gain: 0.88,
+    gain: 0.38,
   },
   {
     id: "react_oh_no_laugh",
     file: "./sfx/react_oh_no_laugh.mp3",
     category: "react",
     voice: true,
-    gain: 0.88,
+    gain: 0.38,
   },
   {
     id: "react_ye_kya_hai",
     file: "./sfx/react_ye_kya_hai.mp3",
     category: "react",
     voice: true,
-    gain: 0.9,
+    gain: 0.38,
   },
   {
     id: "react_are_baap_re",
     file: "./sfx/react_are_baap_re.mp3",
     category: "react",
     voice: true,
-    gain: 0.9,
+    gain: 0.38,
   },
   {
     id: "react_cid_meme",
     file: "./sfx/react_cid_meme.mp3",
     category: "react",
     voice: true,
-    gain: 0.88,
+    gain: 0.38,
   },
   {
     id: "react_chappal_scream",
     file: "./sfx/react_chappal_scream.mp3",
     category: "react",
     voice: true,
-    gain: 0.86,
+    gain: 0.36,
   },
   {
     id: "react_chicken_scream",
     file: "./sfx/react_chicken_scream.mp3",
     category: "react",
     voice: true,
-    gain: 0.84,
+    gain: 0.36,
   },
   {
     id: "react_chicken_cluck_scream",
     file: "./sfx/react_chicken_cluck_scream.mp3",
     category: "react",
     voice: true,
-    gain: 0.84,
+    gain: 0.36,
   },
   {
     id: "react_awkward_cricket",
     file: "./sfx/react_awkward_cricket.mp3",
     category: "react",
     voice: false,
-    gain: 0.82,
+    gain: 0.34,
   },
 ];
 
@@ -208,10 +226,9 @@ const BGM_LEAD = [
   523.25, 0, 659.25, 783.99, 0, 659.25, 880.0, 783.99, 659.25, 0, 587.33,
   659.25, 783.99, 0, 1046.5, 880.0,
 ];
-const PENTA_CHIMES = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66];
 
-const BGM_BASE_GAIN = 0.3;
-const BGM_DUCK_GAIN = 0.1;
+const BGM_BASE_GAIN = 0.44;
+const BGM_DUCK_GAIN = 0.24;
 
 export class GameAudio {
   enabled = true;
@@ -220,7 +237,8 @@ export class GameAudio {
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
   private bgmBus: GainNode | null = null;
-  private sfxBus: GainNode | null = null;
+  private coreBus: GainNode | null = null;
+  private memeBus: GainNode | null = null;
   private rolling: GainNode | null = null;
   private filter: BiquadFilterNode | null = null;
   private noise: AudioBuffer | null = null;
@@ -228,18 +246,16 @@ export class GameAudio {
   private nextBeatTime = 0;
   private lastMergeTime = 0;
   private combo = 0;
-  private microSfxTimer = 0;
-  private microIndex = 0;
 
-  // Smart SFX manager state
-  private buffers = new Map<string, AudioBuffer>();
+  // Decoded AudioBuffer caches
+  private coreBuffers = new Map<string, AudioBuffer>();
+  private memeBuffers = new Map<string, AudioBuffer>();
   private preloadStarted = false;
   private bags = new Map<SfxCategory, SfxClip[]>();
   private lastClipId = new Map<SfxCategory, string>();
   private categoryReadyAt = new Map<SfxCategory, number>();
   private voiceBusyUntil = 0;
   private duckUntil = 0;
-  private lastAnySfxAt = 0;
 
   async enable(enabled: boolean) {
     this.enabled = enabled;
@@ -247,7 +263,7 @@ export class GameAudio {
       try {
         this.setup();
         await this.context!.resume();
-        void this.preloadSfx();
+        void this.preloadAllSfx();
       } catch {
         this.enabled = false;
       }
@@ -297,9 +313,13 @@ export class GameAudio {
     this.bgmBus.gain.value = this.bgmEnabled ? BGM_BASE_GAIN : 0;
     this.bgmBus.connect(this.master);
 
-    this.sfxBus = ctx.createGain();
-    this.sfxBus.gain.value = 0.95;
-    this.sfxBus.connect(this.master);
+    this.coreBus = ctx.createGain();
+    this.coreBus.gain.value = 1.0;
+    this.coreBus.connect(this.master);
+
+    this.memeBus = ctx.createGain();
+    this.memeBus.gain.value = 1.0;
+    this.memeBus.connect(this.master);
 
     const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const samples = buffer.getChannelData(0);
@@ -324,28 +344,65 @@ export class GameAudio {
     this.nextBeatTime = ctx.currentTime + 0.05;
   }
 
-  private async preloadSfx() {
+  private async decodeAsset(url: string): Promise<AudioBuffer | null> {
+    if (!this.context) return null;
+    try {
+      const response = await fetch(url);
+      if (!response.ok) return null;
+      const data = await response.arrayBuffer();
+      return await this.context.decodeAudioData(data);
+    } catch {
+      return null;
+    }
+  }
+
+  private async preloadAllSfx() {
     if (this.preloadStarted || !this.context) return;
     this.preloadStarted = true;
-    const ctx = this.context;
-    // Decode in small batches so mobile main thread stays silky-smooth
+
+    // 1. Preload all 15 primary core gameplay SFX immediately for zero-latency playback
+    await Promise.all(
+      CORE_SFX_FILES.map(async (name) => {
+        const decoded = await this.decodeAsset(`./sfx/core/${name}.mp3`);
+        if (decoded) this.coreBuffers.set(name, decoded);
+      }),
+    );
+
+    // 2. Preload custom meme highlights in small batches
     const batchSize = 6;
     for (let i = 0; i < SFX_CATALOG.length; i += batchSize) {
       const batch = SFX_CATALOG.slice(i, i + batchSize);
       await Promise.all(
         batch.map(async (clip) => {
-          try {
-            const response = await fetch(clip.file);
-            if (!response.ok) return;
-            const data = await response.arrayBuffer();
-            const decoded = await ctx.decodeAudioData(data);
-            this.buffers.set(clip.id, decoded);
-          } catch {
-            // Synth fallback remains active if offline asset fails
-          }
+          const decoded = await this.decodeAsset(clip.file);
+          if (decoded) this.memeBuffers.set(clip.id, decoded);
         }),
       );
     }
+  }
+
+  private playCoreBuffer(
+    name: (typeof CORE_SFX_FILES)[number],
+    playbackRate = 1.0,
+    gain = 1.0,
+  ): boolean {
+    if (!this.context || !this.coreBus || !this.enabled) return false;
+    const buffer = this.coreBuffers.get(name);
+    if (!buffer) return false;
+    const now = this.context.currentTime;
+    const source = this.context.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = playbackRate;
+    const g = this.context.createGain();
+    g.gain.value = gain;
+    source.connect(g);
+    g.connect(this.coreBus);
+    source.start(now);
+    source.onended = () => {
+      source.disconnect();
+      g.disconnect();
+    };
+    return true;
   }
 
   private refillBag(category: SfxCategory): SfxClip[] {
@@ -369,34 +426,30 @@ export class GameAudio {
     let bag = this.bags.get(category);
     if (!bag || bag.length === 0) bag = this.refillBag(category);
 
-    // Try up to bag length to find a decoded clip matching voice constraint
     for (let attempt = 0; attempt < 2; attempt++) {
       for (let idx = bag.length - 1; idx >= 0; idx--) {
         const candidate = bag[idx];
         if (candidate.voice && !allowVoice) continue;
-        const buf = this.buffers.get(candidate.id);
+        const buf = this.memeBuffers.get(candidate.id);
         if (!buf) continue;
         bag.splice(idx, 1);
         this.lastClipId.set(category, candidate.id);
         return { clip: candidate, buffer: buf };
       }
-      if (attempt === 0) {
-        bag = this.refillBag(category);
-      }
+      if (attempt === 0) bag = this.refillBag(category);
     }
     return null;
   }
 
-  private tryPlayCategory(
+  private tryPlayMeme(
     category: SfxCategory,
     minCooldown: number,
     maxCooldown: number,
-    force = false,
   ): boolean {
-    if (!this.context || !this.sfxBus || !this.enabled) return false;
+    if (!this.context || !this.memeBus || !this.enabled) return false;
     const now = this.context.currentTime;
     const readyAt = this.categoryReadyAt.get(category) ?? 0;
-    if (!force && now < readyAt) return false;
+    if (now < readyAt) return false;
 
     const allowVoice = now >= this.voiceBusyUntil;
     const picked = this.nextClip(category, allowVoice);
@@ -408,7 +461,7 @@ export class GameAudio {
     const gainNode = this.context.createGain();
     gainNode.gain.value = clip.gain;
     source.connect(gainNode);
-    gainNode.connect(this.sfxBus);
+    gainNode.connect(this.memeBus);
     source.start(now);
     source.onended = () => {
       source.disconnect();
@@ -418,10 +471,9 @@ export class GameAudio {
     const cooldown =
       minCooldown + Math.random() * Math.max(0, maxCooldown - minCooldown);
     this.categoryReadyAt.set(category, now + cooldown);
-    this.lastAnySfxAt = now;
 
     if (clip.voice) {
-      this.voiceBusyUntil = now + buffer.duration + 0.22;
+      this.voiceBusyUntil = now + buffer.duration + 0.45;
       this.duckUntil = now + buffer.duration;
       if (this.bgmBus && this.bgmEnabled) {
         this.bgmBus.gain.setTargetAtTime(BGM_DUCK_GAIN, now, 0.04);
@@ -439,7 +491,7 @@ export class GameAudio {
       osc.type = "sine";
       osc.frequency.setValueAtTime(145, time);
       osc.frequency.exponentialRampToValueAtTime(42, time + 0.11);
-      g.gain.setValueAtTime(0.32, time);
+      g.gain.setValueAtTime(0.34, time);
       g.gain.exponentialRampToValueAtTime(0.0001, time + 0.13);
       osc.connect(g);
       g.connect(this.bgmBus);
@@ -453,7 +505,7 @@ export class GameAudio {
       hp.type = "highpass";
       hp.frequency.value = 4800;
       const g = ctx.createGain();
-      g.gain.setValueAtTime(0.11, time);
+      g.gain.setValueAtTime(0.12, time);
       g.gain.exponentialRampToValueAtTime(0.0001, time + 0.045);
       src.connect(hp);
       hp.connect(g);
@@ -471,7 +523,7 @@ export class GameAudio {
       lp.type = "lowpass";
       lp.frequency.value = 650;
       g.gain.setValueAtTime(0.0001, time);
-      g.gain.linearRampToValueAtTime(0.22, time + 0.01);
+      g.gain.linearRampToValueAtTime(0.24, time + 0.01);
       g.gain.exponentialRampToValueAtTime(0.0001, time + 0.14);
       osc.connect(lp);
       lp.connect(g);
@@ -486,7 +538,7 @@ export class GameAudio {
       osc.type = "sine";
       osc.frequency.setValueAtTime(leadFreq, time);
       g.gain.setValueAtTime(0.0001, time);
-      g.gain.linearRampToValueAtTime(0.11, time + 0.008);
+      g.gain.linearRampToValueAtTime(0.13, time + 0.008);
       g.gain.exponentialRampToValueAtTime(0.0001, time + 0.16);
       osc.connect(g);
       g.connect(this.bgmBus);
@@ -495,41 +547,18 @@ export class GameAudio {
     }
   }
 
-  private playMicroSfx() {
-    if (!this.enabled || !this.context || this.context.state !== "running")
-      return;
-    const now = this.context.currentTime;
-    if (now - this.lastAnySfxAt < 0.75) return;
-
-    // Try a short punchy accent clip first, otherwise play crisp pentatonic synth pop
-    if (this.tryPlayCategory("accent", 0.9, 1.4)) return;
-
-    const pattern = this.microIndex++ % 4;
-    const note = PENTA_CHIMES[(this.microIndex * 2) % PENTA_CHIMES.length];
-    if (pattern === 0) {
-      this.tone(note, note * 1.02, 0, 0.1, 0.055, "sine");
-    } else if (pattern === 1) {
-      this.tone(360, 740, 0, 0.075, 0.06, "sine");
-    } else if (pattern === 2) {
-      this.tone(note, note, 0, 0.075, 0.045, "sine");
-      this.tone(note * 1.5, note * 1.5, 0.045, 0.09, 0.035, "sine");
-    } else {
-      this.tone(420, 620, 0, 0.08, 0.05, "triangle");
-    }
-  }
-
-  update(speed: number, grounded: boolean, running: boolean, dt = 1 / 60) {
+  update(speed: number, grounded: boolean, running: boolean, _dt = 1 / 60) {
     if (!this.context || !this.rolling || !this.filter) return;
     const now = this.context.currentTime;
     this.rolling.gain.setTargetAtTime(
-      running && grounded ? Math.min(0.05, speed * 0.0045) : 0,
+      running && grounded ? Math.min(0.07, speed * 0.0055) : 0,
       now,
       0.08,
     );
-    this.filter.frequency.setTargetAtTime(150 + speed * 32, now, 0.1);
+    this.filter.frequency.setTargetAtTime(160 + speed * 34, now, 0.1);
 
     if (this.bgmBus && this.bgmEnabled && now >= this.duckUntil) {
-      this.bgmBus.gain.setTargetAtTime(BGM_BASE_GAIN, now, 0.16);
+      this.bgmBus.gain.setTargetAtTime(BGM_BASE_GAIN, now, 0.18);
     }
 
     if (running && this.enabled && this.context.state === "running") {
@@ -538,11 +567,6 @@ export class GameAudio {
       while (this.nextBeatTime < now + 0.12) {
         this.scheduleBgmStep(this.nextBeatTime, this.bgmStep++);
         this.nextBeatTime += stepDuration;
-      }
-      this.microSfxTimer += Math.min(dt, 0.1);
-      if (this.microSfxTimer >= 0.85) {
-        this.microSfxTimer = 0;
-        this.playMicroSfx();
       }
     } else {
       this.nextBeatTime = now + 0.05;
@@ -612,78 +636,69 @@ export class GameAudio {
     const now = this.context.currentTime;
 
     if (kind === "merge") {
-      this.microSfxTimer = 0;
-      if (now - this.lastMergeTime < 2.4) {
-        this.combo = Math.min(12, this.combo + 1);
+      if (now - this.lastMergeTime <= 2.5) {
+        this.combo = Math.min(7, this.combo + 1);
       } else {
         this.combo = 0;
       }
       this.lastMergeTime = now;
-      const base = 360 * 2 ** (((rank + this.combo) % 14) / 12);
-      // Crisp underlying synth pop
-      this.tone(base * 0.75, base * 1.15, 0, 0.08, 0.11, "sine");
-      this.tone(base, base * 1.02, 0.02, 0.14, 0.11, "triangle");
-      this.tone(base * 1.5, base * 1.52, 0.06, 0.16, 0.07, "sine");
-
-      if (this.combo >= 2 && this.tryPlayCategory("streak", 2.4, 3.6)) return;
-      this.tryPlayCategory("accent", 0.85, 1.35);
-    } else if (kind === "milestone") {
-      this.microSfxTimer = 0;
-      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
-        this.tone(f, f * 1.01, i * 0.06, 0.26, 0.08, "sine"),
-      );
-      if (!this.tryPlayCategory("celebrate", 3.5, 5.0)) {
-        this.tryPlayCategory("streak", 2.0, 3.0);
+      const popKey = CORE_SFX_FILES[this.combo];
+      if (!this.playCoreBuffer(popKey, 1.0, 1.0)) {
+        const base = 360 * 2 ** (((rank + this.combo) % 14) / 12);
+        this.tone(base * 0.75, base * 1.15, 0, 0.08, 0.14, "sine");
+        this.tone(base, base * 1.02, 0.02, 0.14, 0.14, "triangle");
       }
-    } else if (kind === "finish") {
-      this.microSfxTimer = 0;
-      [523, 659, 784, 1047].forEach((f, i) =>
-        this.tone(f, f, i * 0.08, 0.34, 0.09, "triangle"),
-      );
-      this.tryPlayCategory("celebrate", 2.0, 3.0, true);
+      // Subtle occasional streak/accent highlight (never loud or repetitive)
+      if (this.combo >= 4) {
+        this.tryPlayMeme("streak", 8.0, 12.0);
+      } else {
+        this.tryPlayMeme("accent", 5.5, 8.5);
+      }
+    } else if (kind === "milestone" || kind === "finish") {
+      if (!this.playCoreBuffer("level_complete", 1.0, 1.0)) {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
+          this.tone(f, f * 1.01, i * 0.06, 0.28, 0.12, "sine"),
+        );
+      }
+      this.tryPlayMeme("celebrate", 9.0, 14.0);
     } else if (kind === "checkpoint") {
-      this.microSfxTimer = 0;
-      [523, 659, 784].forEach((f, i) =>
-        this.tone(f, f, i * 0.08, 0.28, 0.08, "triangle"),
-      );
-      if (!this.tryPlayCategory("celebrate", 4.0, 6.0)) {
-        this.tryPlayCategory("streak", 2.2, 3.2);
+      if (!this.playCoreBuffer("checkpoint_ding", 1.0, 1.0)) {
+        [523, 659, 784].forEach((f, i) =>
+          this.tone(f, f, i * 0.08, 0.28, 0.1, "triangle"),
+        );
       }
+      this.tryPlayMeme("streak", 8.5, 13.0);
     } else if (kind === "jump") {
-      this.microSfxTimer = 0;
-      this.tone(280, 860, 0, 0.22, 0.09, "sine");
-      this.burst(0.18, 2100, 0.05);
-      if (!this.tryPlayCategory("streak", 2.4, 3.5)) {
-        this.tryPlayCategory("accent", 0.85, 1.35);
+      if (!this.playCoreBuffer("jump_boing", 1.0, 1.0)) {
+        this.tone(280, 860, 0, 0.22, 0.12, "sine");
       }
-    } else if (kind === "shield") {
-      this.microSfxTimer = 0;
-      this.tone(880, 1480, 0, 0.12, 0.09, "sine");
-      this.tone(1320, 1760, 0.04, 0.14, 0.06, "triangle");
-      if (!this.tryPlayCategory("react", 6.5, 9.0)) {
-        this.tryPlayCategory("accent", 0.9, 1.4);
+    } else if (kind === "land") {
+      if (!this.playCoreBuffer("land_thump", 1.0, 0.95)) {
+        this.tone(110, 48, 0, 0.12, 0.12, "triangle");
       }
     } else if (kind === "bounce") {
-      this.tone(240, 480, 0, 0.09, 0.08, "sine");
-      this.tone(480, 190, 0.07, 0.12, 0.07, "triangle");
-      if (!this.tryPlayCategory("react", 6.5, 9.0)) {
-        this.tryPlayCategory("accent", 0.9, 1.4);
+      const rate = 0.94 + Math.random() * 0.12;
+      if (!this.playCoreBuffer("wrong_ball_tok", rate, 1.0)) {
+        this.tone(240, 480, 0, 0.09, 0.1, "sine");
       }
+      this.tryPlayMeme("react", 11.0, 16.0);
+    } else if (kind === "shield") {
+      this.tone(880, 1480, 0, 0.12, 0.11, "sine");
+      this.tone(1320, 1760, 0.04, 0.14, 0.08, "triangle");
+      this.tryPlayMeme("react", 11.0, 16.0);
     } else if (kind === "damage") {
-      this.tone(180, 55, 0, 0.2, 0.11, "triangle");
-      this.burst(0.12, 700, 0.15);
-      this.tryPlayCategory("react", 6.0, 8.5);
+      if (!this.playCoreBuffer("spike_hit", 1.0, 1.0)) {
+        this.tone(180, 55, 0, 0.2, 0.13, "triangle");
+        this.burst(0.12, 700, 0.16);
+      }
+      this.tryPlayMeme("react", 10.5, 15.0);
     } else if (kind === "fall") {
-      this.burst(0.55, 1700, 0.18);
-      [200, 160, 100].forEach((f, i) =>
-        this.tone(f, f * 0.7, i * 0.09, 0.22, 0.065),
-      );
-      this.tryPlayCategory("react", 3.0, 5.0, true);
-    } else if (kind === "land") {
-      this.tone(110, 48, 0, 0.12, 0.1, "triangle");
-      this.burst(0.08, 500, 0.11);
+      if (!this.playCoreBuffer("water_splash", 1.0, 1.0)) {
+        this.burst(0.55, 1700, 0.18);
+      }
+      this.tryPlayMeme("react", 9.0, 14.0);
     } else {
-      this.tone(620, 460, 0, 0.07, 0.05);
+      this.tone(620, 460, 0, 0.07, 0.07);
     }
   }
 }

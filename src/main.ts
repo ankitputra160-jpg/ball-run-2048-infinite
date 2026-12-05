@@ -1,5 +1,11 @@
 import "./style.css";
-import { STAGES, formatRank, colorOfRank, type Mode } from "./course";
+import {
+  STAGES,
+  formatRank,
+  colorOfRank,
+  type Difficulty,
+  type Mode,
+} from "./course";
 import { Physics } from "./physics";
 import { Simulation, STEERING_LIMIT, type GameEvent } from "./simulation";
 import { GameView } from "./render";
@@ -12,6 +18,7 @@ const audio = new GameAudio(),
   progress = loadProgress();
 let sim: Simulation, view: GameView;
 let mode: Mode = progress.mode,
+  difficulty: Difficulty = progress.difficulty,
   selectedStage = progress.stage,
   settingsPaused = false,
   finished = false,
@@ -32,8 +39,21 @@ function releaseInput() {
   pointer = null;
 }
 
+function formatSpeedLabel(mult: number): string {
+  const tag =
+    mult >= 1.75
+      ? "Turbo"
+      : mult >= 1.2
+        ? "Fast"
+        : mult >= 0.9
+          ? "Normal"
+          : "Slow";
+  return `${mult.toFixed(2)}x · ${tag}`;
+}
+
 function persist() {
   progress.mode = mode;
+  progress.difficulty = difficulty;
   progress.stage = selectedStage;
   progress.sound = audio.enabled;
   progress.bgm = audio.bgmEnabled;
@@ -154,6 +174,9 @@ function stageGrid() {
 function updateMenu() {
   el("normal-mode").setAttribute("aria-pressed", String(mode === "normal"));
   el("endless-mode").setAttribute("aria-pressed", String(mode === "endless"));
+  for (const d of ["normal", "hard", "extraHard"] as const) {
+    el(`diff-${d}`).setAttribute("aria-pressed", String(difficulty === d));
+  }
   el("stage-select").hidden = mode === "endless";
   el("selected-stage-number").textContent =
     `STAGE ${String(selectedStage + 1).padStart(2, "0")}`;
@@ -189,8 +212,10 @@ function reset(start = false) {
   settingsPaused = false;
   for (const id of ["result", "paused", "settings", "stages"])
     el<HTMLDialogElement>(id).close();
-  sim.reset(mode, mode === "endless" ? 0 : selectedStage);
+  sim.reset(mode, mode === "endless" ? 0 : selectedStage, difficulty);
+  sim.speedMultiplier = progress.ballSpeed;
   view.reset(sim);
+  view.setFaceEnabled(progress.ballFace);
   view.setEyes(progress.eyes);
   view.reducedMotion = progress.reducedMotion;
   finished = false;
@@ -340,7 +365,7 @@ function updateHUD() {
 
 function frame(now: number) {
   try {
-    const dt = Math.max(0, Math.min((now - lastTime) / 1000, 0.1));
+    const dt = Math.max(0, Math.min((now - lastTime) / 1000, 0.05));
     lastTime = now;
     if (sim.phase === "running") {
       if (!sim.autoPilot) {
@@ -390,7 +415,9 @@ async function boot() {
     sim = new Simulation();
     sim.autoPilot = progress.autoPilot;
     sim.easyShield = progress.easyShield;
+    sim.speedMultiplier = progress.ballSpeed;
     view = new GameView(el("scene"));
+    view.setFaceEnabled(progress.ballFace);
     audio.enabled = progress.sound;
     audio.bgmEnabled = progress.bgm;
     audio.setVolume(progress.volume);
@@ -398,7 +425,12 @@ async function boot() {
     updateAutoPilotUI();
     updateCleanHud();
     el<HTMLInputElement>("shield-setting").checked = sim.easyShield;
+    el<HTMLInputElement>("face-setting").checked = progress.ballFace;
     el<HTMLInputElement>("eyes").checked = progress.eyes;
+    el<HTMLInputElement>("speed-setting").value = String(
+      Math.round(progress.ballSpeed * 100),
+    );
+    el("speed-label").textContent = formatSpeedLabel(progress.ballSpeed);
     el<HTMLInputElement>("motion").checked = progress.reducedMotion;
     el<HTMLInputElement>("volume").value = String(
       Math.round(progress.volume * 100),
@@ -435,6 +467,13 @@ async function boot() {
     for (const choice of ["normal", "endless"] as const)
       el(`${choice}-mode`).addEventListener("click", () => {
         mode = choice;
+        reset();
+        persist();
+        audio.play("click");
+      });
+    for (const diff of ["normal", "hard", "extraHard"] as const)
+      el(`diff-${diff}`).addEventListener("click", () => {
+        difficulty = diff;
         reset();
         persist();
         audio.play("click");
@@ -491,6 +530,18 @@ async function boot() {
     });
     el("effects").addEventListener("change", () => {
       void changeSound(el<HTMLInputElement>("effects").checked);
+    });
+    el("speed-setting").addEventListener("input", () => {
+      const mult = Number(el<HTMLInputElement>("speed-setting").value) / 100;
+      progress.ballSpeed = mult;
+      sim.speedMultiplier = mult;
+      el("speed-label").textContent = formatSpeedLabel(mult);
+      persist();
+    });
+    el("face-setting").addEventListener("change", () => {
+      progress.ballFace = el<HTMLInputElement>("face-setting").checked;
+      view.setFaceEnabled(progress.ballFace);
+      persist();
     });
     el("volume").addEventListener("input", () => {
       audio.setVolume(Number(el<HTMLInputElement>("volume").value) / 100);

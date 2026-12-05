@@ -271,7 +271,8 @@ export class Physics {
         body.setNextKinematicTranslation({
           x:
             o.x +
-            Math.sin(time * (o.frequency ?? 1.6) + o.id) * (o.travel ?? 2.3),
+            Math.sin(time * (o.frequency ?? 1.6) + (o.phase ?? o.id)) *
+              (o.travel ?? 2.3),
           y: 1.15,
           z: this.origin - o.distance,
         });
