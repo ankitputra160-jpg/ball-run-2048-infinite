@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#bdebf3" />
+    <meta
+      name="description"
+      content="Merge matching balls, dodge obstacles, and roll to infinity in 3D Ball Run 2048"
+    />
+    <title>Ball Run 2048 · Infinite Edition</title>
+  </head>
+  <body>
+    <main id="game" aria-label="Ball Run 2048 Game">
+      <div id="scene"></div>
+      <header class="topbar">
+        <a class="brand" href="./" aria-label="Ball Run 2048 Home"
+          ><span class="brand-orb">2</span
+          ><span>BALL RUN <b>2048</b><small>INFINITE EDITION</small></span></a
+        >
+        <div class="progress-cluster">
+          <span id="stage"
+            ><b>∞ INFINITE</b><i> / </i
+            ><span class="stage-name">MARATHON RUN</span></span
+          >
+          <div
+            class="progress-track"
+            role="progressbar"
+            aria-label="Track progress"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+          >
+            <span id="progress"></span>
+          </div>
+        </div>
+        <div class="toolbar">
+          <button
+            id="autopilot"
+            class="icon-button stealth-auto"
+            aria-label="Toggle Auto-Pilot"
+            aria-pressed="false"
+            title="Auto-Pilot"
+          >
+            🤖
+          </button>
+          <button
+            id="sound"
+            class="icon-button"
+            aria-label="Toggle Sound"
+            aria-pressed="false"
+          >
+            ♪
+          </button>
+          <button
+            id="settings-button"
+            class="icon-button"
+            aria-label="Settings"
+          >
+            ⚙
+          </button>
+          <button id="pause" class="icon-button" aria-label="Pause" disabled>
+            Ⅱ
+          </button>
+        </div>
+      </header>
+      <aside class="score-chip">
+        <span class="score-dot"></span>
+        <div><small>CURRENT</small><strong id="value">16</strong></div>
+        <span class="score-separator"></span>
+        <div><small id="goal-label">PEAK</small><b id="goal">2048</b></div>
+      </aside>
+      <div class="best-chip">
+        <span id="best-label">BEST RUN</span><strong id="best">—</strong>
+      </div>
+      <div id="run-stats" class="run-stats" hidden>
+        <span id="timer">00:00</span><i>·</i><span id="distance">0 m</span
+        ><i>·</i><span id="speed">0 km/h</span>
+      </div>
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+      <section id="intro" class="start-panel">
+        <span class="eyebrow"><span></span> MERGE. ROLL. INFINITY.</span>
+        <h1>Roll Further, <em>Grow Bigger.</em></h1>
+        <p>Merge matching numbers, ride jumps, and conquer endless tracks.</p>
+        <div class="mode-picker" role="group" aria-label="Game Mode">
+          <button id="endless-mode" aria-pressed="true">
+            <b>∞ Infinite Mode</b><small>15-Min+ Marathon</small></button
+          ><button id="normal-mode" aria-pressed="false">
+            <b>Stages</b><small>4 Curated Tracks</small>
+          </button>
+        </div>
+        <button id="stage-select" class="stage-select" hidden>
+          <span
+            ><small id="selected-stage-number">STAGE 01</small
+            ><b id="selected-stage-name">Aqua Run</b></span
+          ><span>Change ↗</span>
+        </button>
+        <p id="mode-description" class="mode-description">
+          Endless procedural track · Roll for 15+ minutes nonstop
+        </p>
+        <button id="start" class="primary">Start Rolling <span>→</span></button>
+        <div class="control-hint">
+          <span class="drag-symbol">↔</span> Drag to steer <i></i> <kbd>←</kbd
+          ><kbd>→</kbd> Arrow keys
+        </div>
+      </section>
+      <div id="playing-hint" class="playing-hint" hidden>
+        Match numbers to double · Rainbow balls always ×2
+      </div>
+      <footer class="footnote">
+        <span>BALL RUN 2048 INFINITE</span
+        ><span>ROLL A LITTLE. GROW A LOT.</span>
+      </footer>
+      <dialog
+        id="stages"
+        class="modal stages-modal"
+        aria-labelledby="stages-title"
+      >
+        <form method="dialog">
+          <button class="close-button" aria-label="Close stage picker">
+            ×
+          </button>
+        </form>
+        <span class="eyebrow">SELECT TRACK</span>
+        <h2 id="stages-title">Choose Your Stage</h2>
+        <p>Complete a stage to unlock the next track.</p>
+        <div id="stage-grid" class="stage-grid"></div>
+      </dialog>
+      <dialog id="settings" class="modal" aria-labelledby="settings-title">
+        <form method="dialog">
+          <button class="close-button" aria-label="Close settings">×</button>
+        </form>
+        <span class="eyebrow">CUSTOMIZE &amp; AUTO-PILOT</span>
+        <h2 id="settings-title">Game Settings</h2>
+        <label class="toggle-row" for="auto-setting"
+          ><span
+            >🤖 Auto-Pilot Mode<small
+              >Smart AI steers, merges &amp; dodges automatically
+              (stealth).</small
+            ></span
+          ><input id="auto-setting" type="checkbox"
+        /></label>
+        <label class="toggle-row" for="shield-setting"
+          ><span
+            >🛡 Easy Shield Balance<small
+              >Rechargeable shield prevents sudden deaths on long runs.</small
+            ></span
+          ><input id="shield-setting" type="checkbox" checked
+        /></label>
+        <label class="toggle-row" for="bgm-setting"
+          ><span
+            >🎵 Copyright-Free BGM<small
+              >Upbeat arcade synth soundtrack (YouTube safe).</small
+            ></span
+          ><input id="bgm-setting" type="checkbox" checked
+        /></label>
+        <label class="toggle-row" for="effects"
+          ><span
+            >🔊 Sound Effects<small
+              >Pop, chime, jump, sparkle &amp; continuous arcade SFX.</small
+            ></span
+          ><input id="effects" type="checkbox" checked
+        /></label>
+        <label for="volume">Volume <span id="volume-label">70%</span></label
+        ><input id="volume" type="range" min="0" max="100" value="70" />
+        <label class="toggle-row" for="clean-hud"
+          ><span
+            >🎥 Clean Recording HUD<small
+              >Hide extra HUD panels for clean Shorts / Live videos.</small
+            ></span
+          ><input id="clean-hud" type="checkbox"
+        /></label>
+        <label class="toggle-row" for="eyes"
+          ><span
+            >👀 Cute Ball Eyes<small
+              >Add expressive eyes to number balls.</small
+            ></span
+          ><input id="eyes" type="checkbox"
+        /></label>
+        <label class="toggle-row" for="motion"
+          ><span
+            >Reduced Motion<small
+              >Reduce camera shake and particle bursts.</small
+            ></span
+          ><input id="motion" type="checkbox"
+        /></label>
+      </dialog>
+      <dialog
+        id="result"
+        class="modal result-modal"
+        aria-labelledby="result-title"
+      >
+        <span id="result-tag" class="eyebrow">NICE RUN!</span>
+        <div id="result-value" class="result-ball">2048</div>
+        <div id="result-stars" class="result-stars"></div>
+        <h2 id="result-title">2048 Reached!</h2>
+        <p id="result-copy"></p>
+        <button id="next-stage" class="primary" hidden>
+          Next Stage <span>→</span></button
+        ><button id="again" class="primary">Roll Again <span>↗</span></button
+        ><button id="home" class="text-button">Back to Menu</button>
+      </dialog>
+      <dialog id="paused" class="modal" aria-labelledby="pause-title">
+        <span class="eyebrow">PAUSED</span>
+        <h2 id="pause-title">Take a Breather</h2>
+        <p>The track is waiting right here.</p>
+        <button id="resume" class="primary">Resume <span>→</span></button
+        ><button id="restart" class="text-button">Restart</button
+        ><button id="pause-home" class="text-button">Back to Menu</button>
+      </dialog>
+      <section id="error" class="error-panel" hidden>
+        <h2>Unable to load game view.</h2>
+        <p id="error-copy">Please open in a browser that supports WebGL.</p>
+        <button class="primary" onclick="location.reload()">Retry</button>
+      </section>
+      <div id="loading" class="loading">Preparing track<span>•••</span></div>
+      <noscript>Please enable JavaScript to play this game.</noscript>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
