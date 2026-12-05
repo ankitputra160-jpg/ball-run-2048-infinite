@@ -22,15 +22,22 @@ interface BallView {
   rank: number;
   wild: boolean;
 }
-interface Particle {
-  mesh: THREE.Mesh;
-  velocity: THREE.Vector3;
+const MAX_PARTICLES = 110;
+const MAX_SHOCKWAVES = 10;
+
+interface ParticleSlot {
+  mesh: THREE.Mesh<THREE.IcosahedronGeometry, THREE.MeshBasicMaterial>;
+  vx: number;
+  vy: number;
+  vz: number;
   life: number;
-  scaleDecay?: boolean;
+  active: boolean;
+  scaleDecay: boolean;
 }
-interface Shockwave {
-  mesh: THREE.Mesh;
+interface ShockwaveSlot {
+  mesh: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>;
   life: number;
+  active: boolean;
 }
 export class GameView {
   readonly renderer: THREE.WebGLRenderer;
@@ -47,9 +54,12 @@ export class GameView {
   private readonly player: BallView;
   private readonly water: THREE.ShaderMaterial;
   private readonly sea: THREE.Mesh;
-  private readonly particles: Particle[] = [];
-  private readonly shockwaves: Shockwave[] = [];
+  private readonly particlePool: ParticleSlot[] = [];
+  private readonly shockwavePool: ShockwaveSlot[] = [];
   private readonly ringGeometry = new THREE.TorusGeometry(1, 0.09, 10, 36);
+  private readonly aliveChunks = new Set<number>();
+  private readonly aliveObjects = new Set<number>();
+  private readonly projVec = new THREE.Vector3();
   private trailTimer = 0;
   private readonly targetSky = new THREE.Color("#bdebf3");
   private readonly targetWater = new THREE.Color("#86d6e6");
@@ -59,13 +69,17 @@ export class GameView {
   private origin = 0;
   private stageIndex = 0;
   private cameraLook = 7;
+  private camX = 0;
+  private camY = 10.8;
+  private camZ = 10.5;
+  private camLookX = 0;
   reducedMotion = false;
   constructor(container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: "high-performance",
     });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
     container.append(this.renderer.domElement);
@@ -111,6 +125,38 @@ export class GameView {
     this.sea.rotation.x = -Math.PI / 2;
     this.sea.position.y = -1.2;
     this.scene.add(this.sea);
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      const mesh = new THREE.Mesh(
+        this.particleGeometry,
+        new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true }),
+      );
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.particlePool.push({
+        mesh,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        life: 0,
+        active: false,
+        scaleDecay: false,
+      });
+    }
+    for (let i = 0; i < MAX_SHOCKWAVES; i++) {
+      const mesh = new THREE.Mesh(
+        this.ringGeometry,
+        new THREE.MeshBasicMaterial({
+          color: "#ffffff",
+          transparent: true,
+          opacity: 0.85,
+          depthWrite: false,
+        }),
+      );
+      mesh.rotation.x = Math.PI / 2;
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.shockwavePool.push({ mesh, life: 0, active: false });
+    }
     this.player = this.createBall(4);
     this.scene.add(this.player.group, this.player.shadow);
     this.resize(container.clientWidth, container.clientHeight);
@@ -528,16 +574,22 @@ export class GameView {
     (this.scene.fog as THREE.Fog).color.set(theme.sky);
     this.water.uniforms.tint.value.set(theme.water).convertLinearToSRGB();
     this.cameraLook = this.camera.aspect < 0.8 ? 0 : 7;
+    this.camX = 0;
+    this.camY = 10.8;
+    this.camZ = 10.5;
+    this.camLookX = 0;
     this.sync(sim);
   }
   private sync(sim: Simulation) {
-    const alive = new Set(sim.chunks.map((c) => c.id));
+    this.aliveChunks.clear();
+    for (const c of sim.chunks) this.aliveChunks.add(c.id);
     for (const [id, group] of this.chunks)
-      if (!alive.has(id)) {
+      if (!this.aliveChunks.has(id)) {
         this.disposeGroup(group);
         this.chunks.delete(id);
       }
-    const objectIds = new Set<number>();
+    this.aliveObjects.clear();
+    const objectIds = this.aliveObjects;
     for (const chunk of sim.chunks) {
       if (!this.chunks.has(chunk.id)) {
         const group = new THREE.Group();
@@ -572,6 +624,7 @@ export class GameView {
       }
   }
   resize(width: number, height: number) {
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     this.renderer.setSize(width, height);
     this.camera.aspect = width / Math.max(1, height);
     this.camera.fov = width / height < 0.65 ? 53 : 44;
@@ -615,82 +668,85 @@ export class GameView {
       this.burst(event.x, z, "#ac8aff", 60);
     if (event.type === "fall") this.burst(event.x, z, "#dcf7ff", 35);
   }
+  projectScreen(x: number, y: number, z: number): { x: number; y: number } {
+    this.projVec.set(x, y, z).project(this.camera);
+    const w = this.renderer.domElement.clientWidth;
+    const h = this.renderer.domElement.clientHeight;
+    return {
+      x: (this.projVec.x * 0.5 + 0.5) * w,
+      y: (-this.projVec.y * 0.5 + 0.5) * h,
+    };
+  }
   private spawnShockwave(x: number, z: number, color: string) {
     if (this.reducedMotion) return;
-    const mesh = new THREE.Mesh(
-      this.ringGeometry,
-      new THREE.MeshBasicMaterial({
-        color,
-        transparent: true,
-        opacity: 0.85,
-        depthWrite: false,
-      }),
-    );
-    mesh.rotation.x = Math.PI / 2;
-    mesh.position.set(x, 0.2, z);
-    mesh.scale.setScalar(0.5);
-    this.scene.add(mesh);
-    this.shockwaves.push({ mesh, life: 1 });
+    let slot = this.shockwavePool.find((s) => !s.active);
+    if (!slot) {
+      slot = this.shockwavePool.reduce((a, b) => (a.life < b.life ? a : b));
+    }
+    slot.active = true;
+    slot.life = 1;
+    slot.mesh.material.color.set(color);
+    slot.mesh.material.opacity = 0.85;
+    slot.mesh.position.set(x, 0.2, z);
+    slot.mesh.scale.setScalar(0.5);
+    slot.mesh.visible = true;
+  }
+  private allocParticle(): ParticleSlot | null {
+    for (let i = 0; i < this.particlePool.length; i++) {
+      if (!this.particlePool[i].active) return this.particlePool[i];
+    }
+    return null;
   }
   private spawnTrail(x: number, y: number, z: number, color: string) {
-    if (this.reducedMotion || this.particles.length > 160) return;
-    const mesh = new THREE.Mesh(
-      this.particleGeometry,
-      new THREE.MeshBasicMaterial({
-        color,
-        transparent: true,
-        opacity: 0.72,
-      }),
-    );
-    mesh.position.set(
+    if (this.reducedMotion) return;
+    const slot = this.allocParticle();
+    if (!slot) return;
+    slot.active = true;
+    slot.life = 0.48;
+    slot.scaleDecay = true;
+    slot.vx = (Math.random() - 0.5) * 0.8;
+    slot.vy = 0.5 + Math.random() * 0.8;
+    slot.vz = 1.2;
+    slot.mesh.material.color.set(color);
+    slot.mesh.material.opacity = 0.72;
+    slot.mesh.position.set(
       x + (Math.random() - 0.5) * 0.45,
       Math.max(0.18, y - 0.15 + (Math.random() - 0.5) * 0.25),
       z + 0.35,
     );
-    mesh.scale.setScalar(0.85);
-    this.scene.add(mesh);
-    this.particles.push({
-      mesh,
-      life: 0.52,
-      scaleDecay: true,
-      velocity: new THREE.Vector3(
-        (Math.random() - 0.5) * 0.8,
-        0.5 + Math.random() * 0.8,
-        1.2,
-      ),
-    });
+    slot.mesh.scale.setScalar(0.85);
+    slot.mesh.visible = true;
   }
   private burst(x: number, z: number, color: string, count: number) {
     if (this.reducedMotion) return;
-    for (let i = 0; i < count; i++) {
-      const mesh = new THREE.Mesh(
-        this.particleGeometry,
-        new THREE.MeshBasicMaterial({ color, transparent: true }),
-      );
-      mesh.position.set(x, 1, z);
-      this.scene.add(mesh);
-      this.particles.push({
-        mesh,
-        life: 1,
-        velocity: new THREE.Vector3(
-          (Math.random() - 0.5) * 5,
-          2 + Math.random() * 4,
-          (Math.random() - 0.5) * 4,
-        ),
-      });
+    const capped = Math.min(count, 26);
+    for (let i = 0; i < capped; i++) {
+      const slot = this.allocParticle();
+      if (!slot) break;
+      slot.active = true;
+      slot.life = 0.95;
+      slot.scaleDecay = false;
+      slot.vx = (Math.random() - 0.5) * 5;
+      slot.vy = 2 + Math.random() * 4;
+      slot.vz = (Math.random() - 0.5) * 4;
+      slot.mesh.material.color.set(color);
+      slot.mesh.material.opacity = 0.95;
+      slot.mesh.position.set(x, 1, z);
+      slot.mesh.scale.setScalar(1);
+      slot.mesh.visible = true;
     }
   }
   private clearParticles() {
-    for (const p of this.particles) {
-      this.scene.remove(p.mesh);
-      (p.mesh.material as THREE.Material).dispose();
+    for (let i = 0; i < this.particlePool.length; i++) {
+      const p = this.particlePool[i];
+      p.active = false;
+      p.mesh.visible = false;
     }
-    this.particles.length = 0;
-    for (const s of this.shockwaves) {
-      this.scene.remove(s.mesh);
-      (s.mesh.material as THREE.Material).dispose();
+    for (let i = 0; i < this.shockwavePool.length; i++) {
+      const s = this.shockwavePool[i];
+      s.active = false;
+      s.mesh.visible = false;
     }
-    this.shockwaves.length = 0;
   }
   private updateBall(ball: BallView, pose: Pose, rank: number, pulse = 1) {
     if (ball.rank !== rank) {
@@ -713,6 +769,7 @@ export class GameView {
   }
   render(sim: Simulation, dt: number, time: number) {
     if (this.origin !== sim.physics.origin) {
+      this.camZ += sim.physics.origin - this.origin;
       this.clearParticles();
       this.origin = sim.physics.origin;
     }
@@ -727,17 +784,24 @@ export class GameView {
           ? Math.max(-3, Math.min(2.3, (h - 667) / 90 - 1))
           : 7;
     const wantedLook = sim.phase === "ready" ? readyLook : 7;
+    const instant = this.reducedMotion || dt <= 0;
     this.cameraLook +=
-      (wantedLook - this.cameraLook) *
-      (this.reducedMotion ? 1 : 1 - Math.exp(-dt * 8));
-    this.camera.position.set(
-      pose.x * 0.18,
-      10.8 + Math.max(0, pose.y - sim.physics.radius) * 0.25,
-      pose.z + 10.5,
-    );
-    if (!this.reducedMotion && this.shake > 0)
-      this.camera.position.x += Math.sin(time * 85) * this.shake * 0.4;
-    this.camera.lookAt(pose.x * 0.1, 0.2, pose.z - this.cameraLook);
+      (wantedLook - this.cameraLook) * (instant ? 1 : 1 - Math.exp(-dt * 8));
+    const kPos = instant ? 1 : 1 - Math.exp(-dt * 10);
+    const kY = instant ? 1 : 1 - Math.exp(-dt * 8.5);
+    const kZ = instant ? 1 : 1 - Math.exp(-dt * 24);
+    const kLook = instant ? 1 : 1 - Math.exp(-dt * 9.5);
+    this.camX += (pose.x * 0.18 - this.camX) * kPos;
+    this.camY +=
+      (10.8 + Math.max(0, pose.y - sim.physics.radius) * 0.25 - this.camY) * kY;
+    this.camZ += (pose.z + 10.5 - this.camZ) * kZ;
+    this.camLookX += (pose.x * 0.1 - this.camLookX) * kLook;
+    const shakeX =
+      !this.reducedMotion && this.shake > 0
+        ? Math.sin(time * 85) * this.shake * 0.4
+        : 0;
+    this.camera.position.set(this.camX + shakeX, this.camY, this.camZ);
+    this.camera.lookAt(this.camLookX, 0.2, pose.z - this.cameraLook);
     this.sea.position.z = pose.z - 20;
     this.updateBall(
       this.player,
@@ -786,38 +850,35 @@ export class GameView {
         this.spawnTrail(pose.x, pose.y, pose.z, trailColor);
       }
     }
-    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
-      const s = this.shockwaves[i];
-      s.life -= dt * 2.2;
-      const scale = 0.5 + (1 - s.life) * 3.1;
-      s.mesh.scale.setScalar(scale);
-      (s.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(
-        0,
-        s.life * 0.85,
-      );
-      if (s.life <= 0) {
-        this.scene.remove(s.mesh);
-        (s.mesh.material as THREE.Material).dispose();
-        this.shockwaves.splice(i, 1);
+    for (let i = 0; i < this.shockwavePool.length; i++) {
+      const sw = this.shockwavePool[i];
+      if (!sw.active) continue;
+      sw.life -= dt * 2.2;
+      if (sw.life <= 0) {
+        sw.active = false;
+        sw.mesh.visible = false;
+        continue;
       }
+      sw.mesh.scale.setScalar(0.5 + (1 - sw.life) * 3.1);
+      sw.mesh.material.opacity = sw.life * 0.85;
     }
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const p = this.particles[i];
-      p.life -= dt;
-      if (!p.scaleDecay) p.velocity.y -= dt * 8;
-      p.mesh.position.addScaledVector(p.velocity, dt);
-      if (p.scaleDecay) {
-        p.mesh.scale.setScalar(Math.max(0.01, p.life * 1.6));
+    for (let i = 0; i < this.particlePool.length; i++) {
+      const pt = this.particlePool[i];
+      if (!pt.active) continue;
+      pt.life -= dt;
+      if (pt.life <= 0) {
+        pt.active = false;
+        pt.mesh.visible = false;
+        continue;
       }
-      (p.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(
-        0,
-        p.life,
-      );
-      if (p.life <= 0) {
-        this.scene.remove(p.mesh);
-        (p.mesh.material as THREE.Material).dispose();
-        this.particles.splice(i, 1);
+      if (!pt.scaleDecay) pt.vy -= dt * 8;
+      pt.mesh.position.x += pt.vx * dt;
+      pt.mesh.position.y += pt.vy * dt;
+      pt.mesh.position.z += pt.vz * dt;
+      if (pt.scaleDecay) {
+        pt.mesh.scale.setScalar(Math.max(0.01, pt.life * 1.6));
       }
+      pt.mesh.material.opacity = pt.life;
     }
     this.renderer.render(this.scene, this.camera);
   }

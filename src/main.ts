@@ -15,7 +15,6 @@ let mode: Mode = progress.mode,
   selectedStage = progress.stage,
   settingsPaused = false,
   finished = false,
-  toastUntil = 0,
   lastTime = 0,
   hintUntil = 0;
 const keys = new Set<string>();
@@ -68,11 +67,40 @@ function updateSound() {
   el<HTMLInputElement>("bgm-setting").checked = audio.bgmEnabled;
 }
 
-function toast(text: string) {
-  if (progress.cleanHud) return;
-  el("toast").textContent = text;
-  el("toast").classList.add("show");
-  toastUntil = performance.now() + 1100;
+function spawnPopup(
+  text: string,
+  worldX: number,
+  distance: number,
+  variant: "normal" | "milestone" | "shield" = "normal",
+) {
+  if (progress.cleanHud || progress.reducedMotion) return;
+  const container = el("popups");
+  while (container.childElementCount >= 5) {
+    container.firstElementChild?.remove();
+  }
+  const pose = sim.physics.pose();
+  const z = sim.physics.origin - distance;
+  const pt = view.projectScreen(worldX, pose.y + sim.physics.radius + 1.35, z);
+  const w = container.clientWidth || innerWidth;
+  const h = container.clientHeight || innerHeight;
+  const x = Math.max(56, Math.min(w - 56, pt.x));
+  const y = Math.max(54, Math.min(h * 0.52, pt.y - 44));
+  const node = document.createElement("span");
+  node.className =
+    variant === "normal" ? "score-popup" : `score-popup ${variant}`;
+  node.textContent = text;
+  node.style.left = `${x.toFixed(1)}px`;
+  node.style.top = `${y.toFixed(1)}px`;
+  node.addEventListener("animationend", () => node.remove(), { once: true });
+  container.appendChild(node);
+}
+
+function bumpScoreChip() {
+  const chip = document.querySelector<HTMLElement>(".score-chip");
+  if (!chip) return;
+  chip.classList.remove("bump");
+  void chip.offsetWidth;
+  chip.classList.add("bump");
 }
 
 function record() {
@@ -166,10 +194,11 @@ function reset(start = false) {
   view.setEyes(progress.eyes);
   view.reducedMotion = progress.reducedMotion;
   finished = false;
+  el("game").classList.toggle("is-playing", start);
+  el("popups").replaceChildren();
   el("intro").hidden = start;
-  el("playing-hint").hidden = !start || progress.cleanHud;
-  el("run-stats").hidden = !start;
-  el<HTMLButtonElement>("pause").disabled = !start;
+  el("playing-hint").hidden = true;
+  el("run-stats").hidden = true;
   el("toast").classList.remove("show");
   el("toast").textContent = "";
   el("progress").style.width = "0%";
@@ -248,8 +277,8 @@ function showResult() {
       ? "Try Infinite Mode →"
       : "Next Stage →";
   el("again").classList.toggle("secondary", won);
+  el("game").classList.remove("is-playing");
   el<HTMLDialogElement>("result").showModal();
-  el<HTMLButtonElement>("pause").disabled = true;
   el("playing-hint").hidden = true;
   updateMenu();
   if (won) audio.play("finish");
@@ -258,27 +287,31 @@ function showResult() {
 function handleEvent(event: GameEvent) {
   view.onEvent(event, sim);
   if (event.type === "merge") {
-    toast(`✦ ×2 · ${formatRank(event.rank)}`);
+    bumpScoreChip();
+    spawnPopup("+2×", event.x, event.distance, "normal");
     audio.play("merge", event.rank);
   } else if (event.type === "milestone") {
-    toast(`🔥 ${formatRank(event.rank)} MILESTONE!`);
+    spawnPopup(
+      `${formatRank(event.rank)}!`,
+      event.x,
+      event.distance,
+      "milestone",
+    );
     audio.play("milestone", event.rank);
   } else if (event.type === "shield") {
+    spawnPopup("🛡 SHIELD", event.x, event.distance, "shield");
     audio.play("shield");
   } else if (event.type === "blocked") {
     audio.play("bounce");
   } else if (event.type === "damage") {
-    toast(sim.phase === "lost" ? "Oops! Try again" : "Half number!");
     audio.play("damage");
   } else if (event.type === "jump") {
-    toast("↗ BOOST JUMP!");
     audio.play("jump");
-  } else if (event.type === "land") audio.play("land");
-  else if (event.type === "fall") {
-    toast("Splash!");
+  } else if (event.type === "land") {
+    audio.play("land");
+  } else if (event.type === "fall") {
     audio.play("fall");
   } else if (event.type === "checkpoint") {
-    toast(`∞ ZONE ${Math.floor(sim.distance / 88) + 1}`);
     audio.play("checkpoint");
     record();
   }
@@ -331,7 +364,6 @@ function frame(now: number) {
       sim.phase === "running",
       dt,
     );
-    if (now > toastUntil) el("toast").classList.remove("show");
     if (now > hintUntil) el("playing-hint").hidden = true;
     view.render(sim, sim.phase === "paused" ? 0 : Math.min(dt, 0.05), sim.time);
     requestAnimationFrame(frame);
@@ -411,8 +443,15 @@ async function boot() {
       stageGrid();
       el<HTMLDialogElement>("stages").showModal();
     });
-    el("pause").addEventListener("click", pause);
     el("resume").addEventListener("click", resume);
+    el("settings-restart").addEventListener("click", () => {
+      el<HTMLDialogElement>("settings").close();
+      reset(true);
+    });
+    el("settings-home").addEventListener("click", () => {
+      el<HTMLDialogElement>("settings").close();
+      home();
+    });
 
     // Stealth 🤖 Auto-Pilot toggle (single click toggles silently, zero banners!)
     const setAutoPilot = (enabled: boolean) => {
@@ -461,6 +500,7 @@ async function boot() {
     el("settings-button").addEventListener("click", () => {
       settingsPaused = sim.phase === "running";
       if (settingsPaused) sim.phase = "paused";
+      el("settings-run-actions").hidden = !settingsPaused;
       releaseInput();
       el<HTMLDialogElement>("settings").showModal();
     });

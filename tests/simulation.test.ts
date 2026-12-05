@@ -11,6 +11,8 @@ import {
   type CourseObject,
 } from "../src/course.ts";
 import { cleanProgress, unlocked } from "../src/progress.ts";
+import { SFX_CATALOG } from "../src/audio.ts";
+import { existsSync, statSync } from "node:fs";
 before(async () => {
   await Physics.init();
 });
@@ -357,5 +359,17 @@ test("Auto-Pilot drives endlessly with merges and without dying", () => {
     assert.ok(merges >= 5);
   } finally {
     sim.dispose();
+  }
+});
+
+test("All 24 trimmed & normalized SFX assets exist in public/sfx/", () => {
+  assert.equal(SFX_CATALOG.length, 24);
+  const seen = new Set<string>();
+  for (const clip of SFX_CATALOG) {
+    assert.ok(!seen.has(clip.id), `Duplicate SFX id: ${clip.id}`);
+    seen.add(clip.id);
+    const rel = clip.file.replace(/^\.\//, "public/");
+    assert.ok(existsSync(rel), `Missing SFX asset: ${rel}`);
+    assert.ok(statSync(rel).size > 1000, `Empty SFX asset: ${rel}`);
   }
 });

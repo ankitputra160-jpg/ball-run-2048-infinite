@@ -1067,18 +1067,158 @@ select {
   user-select: auto;
 }
 
-/* Stealth Auto-Pilot emoji button & Clean Shorts/Live Recording HUD */
+/* Edge-only recording-ready gameplay HUD, stealth controls & springy score popups */
 .stealth-auto {
-  font-size: 17px;
-  opacity: 0.55;
+  font-size: 16px;
+  opacity: 0.45;
   transition:
     opacity 0.2s ease,
     transform 0.15s ease;
 }
 .stealth-auto.active {
-  opacity: 0.92;
-  background: rgba(255, 255, 255, 0.92);
+  opacity: 0.85;
+  background: rgba(255, 255, 255, 0.88);
 }
+.popups {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 3;
+}
+.score-popup {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: 20px;
+  font-weight: 1000;
+  letter-spacing: -0.4px;
+  color: #ffffff;
+  text-shadow:
+    0 2px 0 rgba(20, 32, 50, 0.55),
+    0 6px 16px rgba(20, 32, 50, 0.25);
+  white-space: nowrap;
+  will-change: transform, opacity;
+  animation: popup-spring 0.78s cubic-bezier(0.22, 1.45, 0.36, 1) forwards;
+}
+.score-popup.milestone {
+  font-size: 26px;
+  color: #ffe85c;
+  text-shadow:
+    0 2px 0 #7b4a00,
+    0 8px 22px rgba(255, 196, 20, 0.45);
+}
+.score-popup.shield {
+  font-size: 17px;
+  color: #7df6ff;
+}
+@keyframes popup-spring {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.42);
+  }
+  24% {
+    opacity: 1;
+    transform: translate(-50%, -10px) scale(1.16);
+  }
+  44% {
+    opacity: 1;
+    transform: translate(-50%, -18px) scale(0.98);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -48px) scale(0.9);
+  }
+}
+
+/* During gameplay, clear center/middle clutter and tuck controls tightly into corners */
+#game.is-playing .brand,
+#game.is-playing .progress-cluster,
+#game.is-playing .best-chip,
+#game.is-playing .run-stats,
+#game.is-playing .footnote,
+#game.is-playing .playing-hint,
+#game.is-playing .toast {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  visibility: hidden;
+}
+#game.is-playing .topbar {
+  top: max(10px, env(safe-area-inset-top));
+  left: 12px;
+  right: 12px;
+  justify-content: flex-end;
+}
+#game.is-playing .toolbar {
+  gap: 6px;
+}
+#game.is-playing .toolbar .icon-button {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  font-size: 14px;
+  opacity: 0.26;
+  background: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(6px);
+  transition:
+    opacity 0.2s ease,
+    transform 0.15s ease;
+}
+#game.is-playing .toolbar .stealth-auto.active {
+  opacity: 0.42;
+}
+#game.is-playing .toolbar .icon-button:hover,
+#game.is-playing .toolbar .icon-button:active {
+  opacity: 0.9;
+}
+#game.is-playing .score-chip {
+  top: max(10px, env(safe-area-inset-top));
+  left: 12px;
+  right: auto;
+  padding: 6px 12px;
+  gap: 8px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 16px rgba(32, 82, 104, 0.1);
+}
+#game.is-playing .score-chip .score-dot {
+  width: 9px;
+  height: 9px;
+}
+#game.is-playing .score-chip small {
+  font-size: 8px;
+  margin-bottom: 0;
+}
+#game.is-playing .score-chip strong {
+  font-size: 20px;
+}
+#game.is-playing .score-chip .score-separator,
+#game.is-playing .score-chip > div:last-child {
+  display: none;
+}
+#game.is-playing .score-chip.bump {
+  animation: chip-bump 0.28s cubic-bezier(0.22, 1.45, 0.36, 1);
+}
+@keyframes chip-bump {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.09);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.settings-run-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 14px 0 6px;
+}
+
 #game.clean-hud .brand,
 #game.clean-hud .progress-cluster,
 #game.clean-hud .score-chip,
@@ -1094,8 +1234,8 @@ select {
   justify-content: flex-end;
 }
 #game.clean-hud .toolbar .icon-button {
-  opacity: 0.22;
+  opacity: 0.2;
 }
 #game.clean-hud .toolbar .icon-button:hover {
-  opacity: 0.9;
+  opacity: 0.85;
 }

@@ -48,6 +48,7 @@ export class Simulation {
   private wasGrounded = true;
   private airTime = 0;
   private checkpoint = 0;
+  private autoDesiredX = 0;
   constructor() {
     this.physics = new Physics(4);
     this.reset();
@@ -103,6 +104,7 @@ export class Simulation {
     this.airTime = 0;
     this.wasGrounded = true;
     this.checkpoint = 0;
+    this.autoDesiredX = 0;
     this.appendChunk();
   }
   start() {
@@ -223,37 +225,43 @@ export class Simulation {
     const stepSize = 0.25;
     for (let cx = -safeHalf; cx <= safeHalf + 0.001; cx += stepSize) {
       let score = -Math.abs(cx - this.x) * 0.22 - Math.abs(cx) * 0.08;
-      for (const o of objects) {
-        if (o.consumed) continue;
-        const dd = o.distance - dNow;
-        if (dd < -0.6 || dd > 17) continue;
-        const urgency = 1 / Math.max(1.2, dd + 1.2);
-        if (o.kind === "wild" || (o.kind === "ball" && o.rank === this.rank)) {
-          // Strongly seek matching-rank or rainbow x2 balls
-          const distX = Math.abs(cx - o.x);
-          const reward = (o.kind === "wild" ? 28 : 22) * urgency;
-          score += reward * Math.exp(-distX * distX * 0.65);
-        } else if (o.kind === "ball") {
-          // Mildly avoid mismatched balls so we don't bounce off-track
-          const distX = Math.abs(cx - o.x);
-          if (distX < 1.25 && dd < 8) {
-            score -= 9 * urgency * (1.25 - distX);
-          }
-        } else if (o.kind === "spike" || o.kind === "gate") {
-          const dangerRadius = o.width + this.physics.radius + 0.55;
-          const distX = Math.abs(cx - o.x);
-          if (distX < dangerRadius && dd < 14) {
-            score -= 85 * urgency * (dangerRadius - distX);
-          }
-        } else if (o.kind === "bumper") {
-          const arrival = this.time + Math.max(0, dd) / spd;
-          const bx =
-            o.x +
-            Math.sin(arrival * (o.frequency ?? 1.6) + o.id) * (o.travel ?? 2.3);
-          const dangerRadius = o.width + this.physics.radius + 0.85;
-          const distX = Math.abs(cx - bx);
-          if (distX < dangerRadius && dd < 14) {
-            score -= 110 * urgency * (dangerRadius - distX);
+      for (const chunk of this.chunks) {
+        for (const o of chunk.objects) {
+          if (o.consumed) continue;
+          const dd = o.distance - dNow;
+          if (dd < -0.6 || dd > 17) continue;
+          const urgency = 1 / Math.max(1.2, dd + 1.2);
+          if (
+            o.kind === "wild" ||
+            (o.kind === "ball" && o.rank === this.rank)
+          ) {
+            // Strongly seek matching-rank or rainbow x2 balls
+            const distX = Math.abs(cx - o.x);
+            const reward = (o.kind === "wild" ? 28 : 22) * urgency;
+            score += reward * Math.exp(-distX * distX * 0.65);
+          } else if (o.kind === "ball") {
+            // Mildly avoid mismatched balls so we don't bounce off-track
+            const distX = Math.abs(cx - o.x);
+            if (distX < 1.25 && dd < 8) {
+              score -= 9 * urgency * (1.25 - distX);
+            }
+          } else if (o.kind === "spike" || o.kind === "gate") {
+            const dangerRadius = o.width + this.physics.radius + 0.55;
+            const distX = Math.abs(cx - o.x);
+            if (distX < dangerRadius && dd < 14) {
+              score -= 85 * urgency * (dangerRadius - distX);
+            }
+          } else if (o.kind === "bumper") {
+            const arrival = this.time + Math.max(0, dd) / spd;
+            const bx =
+              o.x +
+              Math.sin(arrival * (o.frequency ?? 1.6) + o.id) *
+                (o.travel ?? 2.3);
+            const dangerRadius = o.width + this.physics.radius + 0.85;
+            const distX = Math.abs(cx - bx);
+            if (distX < dangerRadius && dd < 14) {
+              score -= 110 * urgency * (dangerRadius - distX);
+            }
           }
         }
       }
@@ -273,8 +281,11 @@ export class Simulation {
       this.accumulator -= STEP;
       this.time += STEP;
       if (this.autoPilot) {
-        const desiredX = this.computeAutoPilotX();
-        this.targetX += (desiredX - this.targetX) * Math.min(1, STEP * 14);
+        const rawDesiredX = this.computeAutoPilotX();
+        const dampA = 1 - Math.exp(-STEP * 10.5);
+        const steerA = 1 - Math.exp(-STEP * 12);
+        this.autoDesiredX += (rawDesiredX - this.autoDesiredX) * dampA;
+        this.targetX += (this.autoDesiredX - this.targetX) * steerA;
       }
       this.targetX = Math.max(
         -STEERING_LIMIT,
@@ -286,9 +297,7 @@ export class Simulation {
         this.physics.origin - this.physics.pose().z,
       );
       for (const id of contacts) {
-        const object = this.chunks
-          .flatMap((c) => c.objects)
-          .find((o) => o.id === id);
+        const object = this.findObject(id);
         if (object) this.contact(object);
         if (this.finished) break;
       }
@@ -330,6 +339,14 @@ export class Simulation {
       }
     }
     return this.events;
+  }
+  private findObject(id: number): CourseObject | undefined {
+    for (const chunk of this.chunks) {
+      for (const o of chunk.objects) {
+        if (o.id === id) return o;
+      }
+    }
+    return undefined;
   }
   dispose() {
     this.physics.dispose();

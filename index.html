@@ -16,6 +16,7 @@
   <body>
     <main id="game" aria-label="Ball Run 2048 Game">
       <div id="scene"></div>
+      <div id="popups" class="popups" aria-hidden="true"></div>
       <header class="topbar">
         <a class="brand" href="./" aria-label="Ball Run 2048 Home"
           ><span class="brand-orb">2</span
@@ -180,6 +181,14 @@
             ></span
           ><input id="eyes" type="checkbox"
         /></label>
+        <div id="settings-run-actions" class="settings-run-actions" hidden>
+          <button id="settings-restart" type="button" class="primary secondary">
+            Restart Run
+          </button>
+          <button id="settings-home" type="button" class="text-button">
+            Back to Menu
+          </button>
+        </div>
         <label class="toggle-row" for="motion"
           ><span
             >Reduced Motion<small
