@@ -335,7 +335,10 @@ test("저장 데이터 검증과 스테이지 해금 규칙", () => {
   assert.deepEqual(bad.stars, [3, 0, 0, 0]);
   assert.equal(bad.stage, 0);
   assert.equal(bad.bestRank, 4);
-  assert.equal(bad.volume, 0.7);
+  assert.equal(bad.volume, 1);
+  assert.equal(bad.coreVolume, 1);
+  assert.equal(bad.memeVolume, 0.75);
+  assert.equal(bad.bgmVolume, 0.75);
   assert.equal(bad.mode, "endless");
   assert.equal(unlocked(bad, 1), true);
   assert.equal(unlocked(bad, 2), false);

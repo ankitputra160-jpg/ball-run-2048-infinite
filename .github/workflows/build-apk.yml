@@ -35,6 +35,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Verify Capacitor ships the fresh web build
+        run: |
+          grep -q 'webDir: "dist"' capacitor.config.ts
+          if grep -q 'server' capacitor.config.ts; then
+            echo "capacitor.config.ts must not point at a remote server."
+            exit 1
+          fi
+
       - name: Build web app
         run: npm run build
 
@@ -46,8 +54,9 @@ jobs:
       - name: Verify new UI assets were copied
         run: |
           test -f android/app/src/main/assets/public/index.html
-          grep -q "randomize-look" android/app/src/main/assets/public/index.html
-          grep -q "core-volume" android/app/src/main/assets/public/index.html
+          for marker in randomize-look core-volume meme-volume bgm-volume brand-overlay; do
+            grep -q "$marker" android/app/src/main/assets/public/index.html
+          done
           echo "Verified new UI assets inside the Android bundle."
 
       - name: Run tests

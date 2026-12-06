@@ -43,7 +43,6 @@ interface SfxClip {
   file: string;
   category: SfxCategory;
   voice: boolean;
-  gain: number;
 }
 
 export const SFX_CATALOG: readonly SfxClip[] = [
@@ -53,42 +52,36 @@ export const SFX_CATALOG: readonly SfxClip[] = [
     file: "./sfx/accent_cartoon_whistle.mp3",
     category: "accent",
     voice: false,
-    gain: 0.36,
   },
   {
     id: "accent_anime_ahh",
     file: "./sfx/accent_anime_ahh.mp3",
     category: "accent",
     voice: false,
-    gain: 0.34,
   },
   {
     id: "accent_slap_pop",
     file: "./sfx/accent_slap_pop.mp3",
     category: "accent",
     voice: false,
-    gain: 0.35,
   },
   {
     id: "accent_vine_boom",
     file: "./sfx/accent_vine_boom.mp3",
     category: "accent",
     voice: false,
-    gain: 0.35,
   },
   {
     id: "accent_huh",
     file: "./sfx/accent_huh.mp3",
     category: "accent",
     voice: true,
-    gain: 0.38,
   },
   {
     id: "accent_aayein",
     file: "./sfx/accent_aayein.mp3",
     category: "accent",
     voice: true,
-    gain: 0.38,
   },
 
   // Energetic percussion / fast-beat / hype streaks
@@ -97,35 +90,30 @@ export const SFX_CATALOG: readonly SfxClip[] = [
     file: "./sfx/streak_fast_beat.mp3",
     category: "streak",
     voice: false,
-    gain: 0.36,
   },
   {
     id: "streak_gop_rhythm",
     file: "./sfx/streak_gop_rhythm.mp3",
     category: "streak",
     voice: false,
-    gain: 0.35,
   },
   {
     id: "streak_tudum_beat",
     file: "./sfx/streak_tudum_beat.mp3",
     category: "streak",
     voice: false,
-    gain: 0.36,
   },
   {
     id: "streak_chalo",
     file: "./sfx/streak_chalo.mp3",
     category: "streak",
     voice: true,
-    gain: 0.38,
   },
   {
     id: "streak_yoooo_hype",
     file: "./sfx/streak_yoooo_hype.mp3",
     category: "streak",
     voice: true,
-    gain: 0.36,
   },
 
   // Cheerful / celebration / fanfare milestones
@@ -134,21 +122,18 @@ export const SFX_CATALOG: readonly SfxClip[] = [
     file: "./sfx/celebrate_anime_wow.mp3",
     category: "celebrate",
     voice: true,
-    gain: 0.4,
   },
   {
     id: "celebrate_kids_yay",
     file: "./sfx/celebrate_kids_yay.mp3",
     category: "celebrate",
     voice: true,
-    gain: 0.4,
   },
   {
     id: "celebrate_brass_fanfare",
     file: "./sfx/celebrate_brass_fanfare.mp3",
     category: "celebrate",
     voice: false,
-    gain: 0.38,
   },
 
   // Funny / meme / laugh / reaction / fail clips
@@ -157,70 +142,60 @@ export const SFX_CATALOG: readonly SfxClip[] = [
     file: "./sfx/react_cat_laugh.mp3",
     category: "react",
     voice: true,
-    gain: 0.38,
   },
   {
     id: "react_funny_laugh",
     file: "./sfx/react_funny_laugh.mp3",
     category: "react",
     voice: true,
-    gain: 0.38,
   },
   {
     id: "react_oh_no_laugh",
     file: "./sfx/react_oh_no_laugh.mp3",
     category: "react",
     voice: true,
-    gain: 0.38,
   },
   {
     id: "react_ye_kya_hai",
     file: "./sfx/react_ye_kya_hai.mp3",
     category: "react",
     voice: true,
-    gain: 0.38,
   },
   {
     id: "react_are_baap_re",
     file: "./sfx/react_are_baap_re.mp3",
     category: "react",
     voice: true,
-    gain: 0.38,
   },
   {
     id: "react_cid_meme",
     file: "./sfx/react_cid_meme.mp3",
     category: "react",
     voice: true,
-    gain: 0.38,
   },
   {
     id: "react_chappal_scream",
     file: "./sfx/react_chappal_scream.mp3",
     category: "react",
     voice: true,
-    gain: 0.36,
   },
   {
     id: "react_chicken_scream",
     file: "./sfx/react_chicken_scream.mp3",
     category: "react",
     voice: true,
-    gain: 0.36,
   },
   {
     id: "react_chicken_cluck_scream",
     file: "./sfx/react_chicken_cluck_scream.mp3",
     category: "react",
     voice: true,
-    gain: 0.36,
   },
   {
     id: "react_awkward_cricket",
     file: "./sfx/react_awkward_cricket.mp3",
     category: "react",
     voice: false,
-    gain: 0.34,
   },
 ];
 
@@ -234,16 +209,17 @@ const BGM_LEAD = [
   659.25, 783.99, 0, 1046.5, 880.0,
 ];
 
-const BGM_BASE_GAIN = 0.44;
-const BGM_DUCK_GAIN = 0.24;
+// Voice clips temporarily duck the music so speech stays intelligible. This is
+// a relative dynamics factor; at 100% the BGM bus itself runs at unity gain.
+const BGM_DUCK_FACTOR = 0.5;
 
 export class GameAudio {
   enabled = true;
   bgmEnabled = true;
-  volume = 0.7;
-  coreVolume = 0.85;
-  memeVolume = 0.7;
-  bgmVolume = 0.55;
+  volume = 1;
+  coreVolume = 1;
+  memeVolume = 0.75;
+  bgmVolume = 0.75;
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
   private bgmBus: GainNode | null = null;
@@ -298,7 +274,7 @@ export class GameAudio {
 
   private bgmTarget(ducked = false): number {
     if (!this.bgmEnabled) return 0;
-    return this.bgmVolume * (ducked ? BGM_DUCK_GAIN : BGM_BASE_GAIN);
+    return this.bgmVolume * (ducked ? BGM_DUCK_FACTOR : 1);
   }
 
   setBgm(enabled: boolean) {
@@ -470,7 +446,7 @@ export class GameAudio {
     this.rolling.gain.value = 0;
     source.connect(this.filter);
     this.filter.connect(this.rolling);
-    this.rolling.connect(this.master);
+    this.rolling.connect(this.coreBus);
     source.start();
     this.nextBeatTime = ctx.currentTime + 0.05;
   }
@@ -515,24 +491,17 @@ export class GameAudio {
   private playCoreBuffer(
     name: (typeof CORE_SFX_FILES)[number],
     playbackRate = 1.0,
-    gain = 1.0,
   ): boolean {
     if (!this.context || !this.coreBus || !this.enabled) return false;
     const buffer = this.coreBuffers.get(name);
     if (!buffer) return false;
-    const now = this.context.currentTime;
     const source = this.context.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.value = playbackRate;
-    const g = this.context.createGain();
-    g.gain.value = gain;
-    source.connect(g);
-    g.connect(this.coreBus);
-    source.start(now);
-    source.onended = () => {
-      source.disconnect();
-      g.disconnect();
-    };
+    // Play at unity; the Core SFX mixer bus is the only gain stage.
+    source.connect(this.coreBus);
+    source.start(this.context.currentTime);
+    source.onended = () => source.disconnect();
     return true;
   }
 
@@ -589,15 +558,10 @@ export class GameAudio {
     const { clip, buffer } = picked;
     const source = this.context.createBufferSource();
     source.buffer = buffer;
-    const gainNode = this.context.createGain();
-    gainNode.gain.value = clip.gain;
-    source.connect(gainNode);
-    gainNode.connect(this.memeBus);
+    // Play meme MP3s at unity; the Meme mixer bus is the only gain stage.
+    source.connect(this.memeBus);
     source.start(now);
-    source.onended = () => {
-      source.disconnect();
-      gainNode.disconnect();
-    };
+    source.onended = () => source.disconnect();
 
     const cooldown =
       minCooldown + Math.random() * Math.max(0, maxCooldown - minCooldown);
@@ -824,7 +788,7 @@ export class GameAudio {
       }
       this.lastMergeTime = now;
       const popKey = CORE_SFX_FILES[this.combo];
-      if (!this.playCoreBuffer(popKey, 1.0, 1.0)) {
+      if (!this.playCoreBuffer(popKey)) {
         const base = 360 * 2 ** (((rank + this.combo) % 14) / 12);
         this.tone(
           base * 0.75,
@@ -852,32 +816,32 @@ export class GameAudio {
         this.tryPlayMeme("accent", 5.5, 8.5);
       }
     } else if (kind === "milestone" || kind === "finish") {
-      if (!this.playCoreBuffer("level_complete", 1.0, 1.0)) {
+      if (!this.playCoreBuffer("level_complete")) {
         [523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
           this.tone(f, f * 1.01, i * 0.06, 0.28, 0.12, "sine", this.coreBus),
         );
       }
       this.tryPlayMeme("celebrate", 9.0, 14.0);
     } else if (kind === "checkpoint") {
-      if (!this.playCoreBuffer("checkpoint_ding", 1.0, 1.0)) {
+      if (!this.playCoreBuffer("checkpoint_ding")) {
         [523, 659, 784].forEach((f, i) =>
           this.tone(f, f, i * 0.08, 0.28, 0.1, "triangle", this.coreBus),
         );
       }
       this.tryPlayMeme("streak", 8.5, 13.0);
     } else if (kind === "jump") {
-      if (!this.playCoreBuffer("jump_boing", 1.0, 1.0)) {
+      if (!this.playCoreBuffer("jump_boing")) {
         this.tone(280, 860, 0, 0.22, 0.12, "sine", this.coreBus);
       }
     } else if (kind === "glass_break") {
       this.glassShatter();
     } else if (kind === "land") {
-      if (!this.playCoreBuffer("land_thump", 1.0, 0.95)) {
+      if (!this.playCoreBuffer("land_thump")) {
         this.tone(110, 48, 0, 0.12, 0.12, "triangle", this.coreBus);
       }
     } else if (kind === "bounce") {
       const rate = 0.94 + Math.random() * 0.12;
-      if (!this.playCoreBuffer("wrong_ball_tok", rate, 1.0)) {
+      if (!this.playCoreBuffer("wrong_ball_tok", rate)) {
         this.tone(240, 480, 0, 0.09, 0.1, "sine", this.coreBus);
       }
       this.tryPlayMeme("react", 11.0, 16.0);
@@ -886,13 +850,13 @@ export class GameAudio {
       this.tone(1320, 1760, 0.04, 0.14, 0.08, "triangle", this.coreBus);
       this.tryPlayMeme("react", 11.0, 16.0);
     } else if (kind === "damage") {
-      if (!this.playCoreBuffer("spike_hit", 1.0, 1.0)) {
+      if (!this.playCoreBuffer("spike_hit")) {
         this.tone(180, 55, 0, 0.2, 0.13, "triangle", this.coreBus);
         this.burst(0.12, 700, 0.16, this.coreBus);
       }
       this.tryPlayMeme("react", 10.5, 15.0);
     } else if (kind === "fall") {
-      if (!this.playCoreBuffer("water_splash", 1.0, 1.0)) {
+      if (!this.playCoreBuffer("water_splash")) {
         this.burst(0.55, 1700, 0.18, this.coreBus);
       }
       this.tryPlayMeme("react", 9.0, 14.0);
