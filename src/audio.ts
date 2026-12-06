@@ -812,8 +812,24 @@ export class GameAudio {
       const popKey = CORE_SFX_FILES[this.combo];
       if (!this.playCoreBuffer(popKey, 1.0, 1.0)) {
         const base = 360 * 2 ** (((rank + this.combo) % 14) / 12);
-        this.tone(base * 0.75, base * 1.15, 0, 0.08, 0.14, "sine");
-        this.tone(base, base * 1.02, 0.02, 0.14, 0.14, "triangle");
+        this.tone(
+          base * 0.75,
+          base * 1.15,
+          0,
+          0.08,
+          0.14,
+          "sine",
+          this.coreBus,
+        );
+        this.tone(
+          base,
+          base * 1.02,
+          0.02,
+          0.14,
+          0.14,
+          "triangle",
+          this.coreBus,
+        );
       }
       // Subtle occasional streak/accent highlight (never loud or repetitive)
       if (this.combo >= 4) {
@@ -824,50 +840,50 @@ export class GameAudio {
     } else if (kind === "milestone" || kind === "finish") {
       if (!this.playCoreBuffer("level_complete", 1.0, 1.0)) {
         [523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
-          this.tone(f, f * 1.01, i * 0.06, 0.28, 0.12, "sine"),
+          this.tone(f, f * 1.01, i * 0.06, 0.28, 0.12, "sine", this.coreBus),
         );
       }
       this.tryPlayMeme("celebrate", 9.0, 14.0);
     } else if (kind === "checkpoint") {
       if (!this.playCoreBuffer("checkpoint_ding", 1.0, 1.0)) {
         [523, 659, 784].forEach((f, i) =>
-          this.tone(f, f, i * 0.08, 0.28, 0.1, "triangle"),
+          this.tone(f, f, i * 0.08, 0.28, 0.1, "triangle", this.coreBus),
         );
       }
       this.tryPlayMeme("streak", 8.5, 13.0);
     } else if (kind === "jump") {
       if (!this.playCoreBuffer("jump_boing", 1.0, 1.0)) {
-        this.tone(280, 860, 0, 0.22, 0.12, "sine");
+        this.tone(280, 860, 0, 0.22, 0.12, "sine", this.coreBus);
       }
     } else if (kind === "glass_break") {
       this.glassShatter();
     } else if (kind === "land") {
       if (!this.playCoreBuffer("land_thump", 1.0, 0.95)) {
-        this.tone(110, 48, 0, 0.12, 0.12, "triangle");
+        this.tone(110, 48, 0, 0.12, 0.12, "triangle", this.coreBus);
       }
     } else if (kind === "bounce") {
       const rate = 0.94 + Math.random() * 0.12;
       if (!this.playCoreBuffer("wrong_ball_tok", rate, 1.0)) {
-        this.tone(240, 480, 0, 0.09, 0.1, "sine");
+        this.tone(240, 480, 0, 0.09, 0.1, "sine", this.coreBus);
       }
       this.tryPlayMeme("react", 11.0, 16.0);
     } else if (kind === "shield") {
-      this.tone(880, 1480, 0, 0.12, 0.11, "sine");
-      this.tone(1320, 1760, 0.04, 0.14, 0.08, "triangle");
+      this.tone(880, 1480, 0, 0.12, 0.11, "sine", this.coreBus);
+      this.tone(1320, 1760, 0.04, 0.14, 0.08, "triangle", this.coreBus);
       this.tryPlayMeme("react", 11.0, 16.0);
     } else if (kind === "damage") {
       if (!this.playCoreBuffer("spike_hit", 1.0, 1.0)) {
-        this.tone(180, 55, 0, 0.2, 0.13, "triangle");
-        this.burst(0.12, 700, 0.16);
+        this.tone(180, 55, 0, 0.2, 0.13, "triangle", this.coreBus);
+        this.burst(0.12, 700, 0.16, this.coreBus);
       }
       this.tryPlayMeme("react", 10.5, 15.0);
     } else if (kind === "fall") {
       if (!this.playCoreBuffer("water_splash", 1.0, 1.0)) {
-        this.burst(0.55, 1700, 0.18);
+        this.burst(0.55, 1700, 0.18, this.coreBus);
       }
       this.tryPlayMeme("react", 9.0, 14.0);
     } else {
-      this.tone(620, 460, 0, 0.07, 0.07);
+      this.tone(620, 460, 0, 0.07, 0.07, "sine", this.coreBus);
     }
   }
 }
