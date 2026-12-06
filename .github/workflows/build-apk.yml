@@ -35,20 +35,29 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run tests
-        run: npm test
-
       - name: Build web app
         run: npm run build
 
-      - name: Sync Capacitor Android
-        run: npx cap sync android
+      - name: Replace Android web assets with the fresh build
+        run: |
+          rm -rf android/app/src/main/assets/public
+          npx cap sync android
 
-      - name: Build Debug APK
+      - name: Verify new UI assets were copied
+        run: |
+          test -f android/app/src/main/assets/public/index.html
+          grep -q "randomize-look" android/app/src/main/assets/public/index.html
+          grep -q "core-volume" android/app/src/main/assets/public/index.html
+          echo "Verified new UI assets inside the Android bundle."
+
+      - name: Run tests
+        run: npm test
+
+      - name: Clean and build Debug APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew clean assembleDebug
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
