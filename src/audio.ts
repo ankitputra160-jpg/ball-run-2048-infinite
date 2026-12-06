@@ -4,12 +4,19 @@ export type Sound =
   | "shield"
   | "bounce"
   | "damage"
+  | "glass_break"
   | "jump"
   | "land"
   | "finish"
   | "fall"
   | "checkpoint"
   | "click";
+export type AudioChannel = "core" | "meme" | "bgm";
+export interface CustomMusicTrack {
+  id: string;
+  name: string;
+  blob: Blob;
+}
 
 export const CORE_SFX_FILES = [
   "merge_pop_1",
@@ -234,6 +241,9 @@ export class GameAudio {
   enabled = true;
   bgmEnabled = true;
   volume = 0.7;
+  coreVolume = 0.85;
+  memeVolume = 0.7;
+  bgmVolume = 0.55;
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
   private bgmBus: GainNode | null = null;
@@ -246,6 +256,11 @@ export class GameAudio {
   private nextBeatTime = 0;
   private lastMergeTime = 0;
   private combo = 0;
+  private customTracks: CustomMusicTrack[] = [];
+  private customIndex = 0;
+  private customSource: AudioBufferSourceNode | null = null;
+  private customToken = 0;
+  private readonly customBuffers = new Map<string, AudioBuffer>();
 
   // Decoded AudioBuffer caches
   private coreBuffers = new Map<string, AudioBuffer>();
@@ -264,9 +279,12 @@ export class GameAudio {
         this.setup();
         await this.context!.resume();
         void this.preloadAllSfx();
+        void this.restartCustomMusic();
       } catch {
         this.enabled = false;
       }
+    } else {
+      this.stopCustomMusic();
     }
     if (this.context && this.master) {
       this.master.gain.setTargetAtTime(
@@ -278,17 +296,42 @@ export class GameAudio {
     return this.enabled;
   }
 
+  private bgmTarget(ducked = false): number {
+    if (!this.bgmEnabled) return 0;
+    return this.bgmVolume * (ducked ? BGM_DUCK_GAIN : BGM_BASE_GAIN);
+  }
+
   setBgm(enabled: boolean) {
     this.bgmEnabled = enabled;
     if (this.context && this.bgmBus) {
       const now = this.context.currentTime;
-      const target = enabled
-        ? now < this.duckUntil
-          ? BGM_DUCK_GAIN
-          : BGM_BASE_GAIN
-        : 0;
-      this.bgmBus.gain.setTargetAtTime(target, now, 0.05);
+      this.bgmBus.gain.setTargetAtTime(
+        this.bgmTarget(now < this.duckUntil),
+        now,
+        0.05,
+      );
     }
+    if (enabled) void this.restartCustomMusic();
+    else this.stopCustomMusic();
+  }
+
+  setChannelVolume(channel: AudioChannel, value: number) {
+    const gain = Math.max(0, Math.min(1, value));
+    if (channel === "core") this.coreVolume = gain;
+    else if (channel === "meme") this.memeVolume = gain;
+    else this.bgmVolume = gain;
+    if (!this.context) return;
+    const now = this.context.currentTime;
+    if (channel === "core" && this.coreBus)
+      this.coreBus.gain.setTargetAtTime(gain, now, 0.03);
+    else if (channel === "meme" && this.memeBus)
+      this.memeBus.gain.setTargetAtTime(gain, now, 0.03);
+    else if (channel === "bgm" && this.bgmBus)
+      this.bgmBus.gain.setTargetAtTime(
+        this.bgmTarget(now < this.duckUntil),
+        now,
+        0.05,
+      );
   }
 
   setVolume(value: number) {
@@ -302,6 +345,80 @@ export class GameAudio {
     }
   }
 
+  get customTrackCount() {
+    return this.customTracks.length;
+  }
+
+  setCustomTracks(tracks: CustomMusicTrack[]) {
+    this.customTracks = tracks.slice();
+    this.customIndex = 0;
+    this.stopCustomMusic();
+    const live = new Set(tracks.map((track) => track.id));
+    for (const id of this.customBuffers.keys())
+      if (!live.has(id)) this.customBuffers.delete(id);
+    if (this.enabled && this.bgmEnabled) void this.restartCustomMusic();
+  }
+
+  private async loadCustomBuffer(track: CustomMusicTrack) {
+    if (!this.context) return null;
+    const cached = this.customBuffers.get(track.id);
+    if (cached) return cached;
+    try {
+      const buffer = await this.context.decodeAudioData(
+        await track.blob.arrayBuffer(),
+      );
+      this.customBuffers.set(track.id, buffer);
+      return buffer;
+    } catch {
+      return null;
+    }
+  }
+
+  private stopCustomMusic() {
+    this.customToken++;
+    if (this.customSource) {
+      this.customSource.onended = null;
+      try {
+        this.customSource.stop();
+      } catch {
+        /* Source may already have ended. */
+      }
+      this.customSource.disconnect();
+      this.customSource = null;
+    }
+  }
+
+  private async restartCustomMusic() {
+    this.stopCustomMusic();
+    if (
+      !this.context ||
+      !this.bgmBus ||
+      !this.enabled ||
+      !this.bgmEnabled ||
+      !this.customTracks.length
+    )
+      return;
+    const token = this.customToken;
+    const track =
+      this.customTracks[this.customIndex % this.customTracks.length];
+    const buffer = await this.loadCustomBuffer(track);
+    if (!buffer || token !== this.customToken || !this.context || !this.bgmBus)
+      return;
+    const source = this.context.createBufferSource();
+    source.buffer = buffer;
+    source.loop = this.customTracks.length === 1;
+    source.connect(this.bgmBus);
+    source.onended = () => {
+      source.disconnect();
+      if (token !== this.customToken) return;
+      this.customSource = null;
+      this.customIndex = (this.customIndex + 1) % this.customTracks.length;
+      void this.restartCustomMusic();
+    };
+    this.customSource = source;
+    source.start();
+  }
+
   private setup() {
     if (this.context) return;
     const ctx = (this.context = new AudioContext());
@@ -310,15 +427,15 @@ export class GameAudio {
     this.master.connect(ctx.destination);
 
     this.bgmBus = ctx.createGain();
-    this.bgmBus.gain.value = this.bgmEnabled ? BGM_BASE_GAIN : 0;
+    this.bgmBus.gain.value = this.bgmTarget();
     this.bgmBus.connect(this.master);
 
     this.coreBus = ctx.createGain();
-    this.coreBus.gain.value = 1.0;
+    this.coreBus.gain.value = this.coreVolume;
     this.coreBus.connect(this.master);
 
     this.memeBus = ctx.createGain();
-    this.memeBus.gain.value = 1.0;
+    this.memeBus.gain.value = this.memeVolume;
     this.memeBus.connect(this.master);
 
     const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
@@ -476,7 +593,7 @@ export class GameAudio {
       this.voiceBusyUntil = now + buffer.duration + 0.45;
       this.duckUntil = now + buffer.duration;
       if (this.bgmBus && this.bgmEnabled) {
-        this.bgmBus.gain.setTargetAtTime(BGM_DUCK_GAIN, now, 0.04);
+        this.bgmBus.gain.setTargetAtTime(this.bgmTarget(true), now, 0.04);
       }
     }
     return true;
@@ -558,10 +675,15 @@ export class GameAudio {
     this.filter.frequency.setTargetAtTime(160 + speed * 34, now, 0.1);
 
     if (this.bgmBus && this.bgmEnabled && now >= this.duckUntil) {
-      this.bgmBus.gain.setTargetAtTime(BGM_BASE_GAIN, now, 0.18);
+      this.bgmBus.gain.setTargetAtTime(this.bgmTarget(), now, 0.18);
     }
 
-    if (running && this.enabled && this.context.state === "running") {
+    if (
+      running &&
+      this.enabled &&
+      !this.customSource &&
+      this.context.state === "running"
+    ) {
       const stepDuration = 0.117;
       if (this.nextBeatTime < now - 0.3) this.nextBeatTime = now + 0.02;
       while (this.nextBeatTime < now + 0.12) {
@@ -580,6 +702,7 @@ export class GameAudio {
     duration: number,
     gain: number,
     type: OscillatorType = "sine",
+    destination: AudioNode | null = null,
   ) {
     const ctx = this.context!;
     const time = ctx.currentTime + offset;
@@ -595,7 +718,7 @@ export class GameAudio {
     envelope.gain.linearRampToValueAtTime(gain, time + 0.008);
     envelope.gain.exponentialRampToValueAtTime(0.0001, time + duration);
     osc.connect(envelope);
-    envelope.connect(this.master!);
+    envelope.connect(destination ?? this.master!);
     osc.start(time);
     osc.stop(time + duration + 0.01);
     osc.onended = () => {
@@ -604,7 +727,12 @@ export class GameAudio {
     };
   }
 
-  private burst(duration: number, frequency: number, gain: number) {
+  private burst(
+    duration: number,
+    frequency: number,
+    gain: number,
+    destination: AudioNode | null = null,
+  ) {
     if (!this.noise) return;
     const ctx = this.context!;
     const source = ctx.createBufferSource();
@@ -620,7 +748,7 @@ export class GameAudio {
     );
     source.connect(filter);
     filter.connect(envelope);
-    envelope.connect(this.master!);
+    envelope.connect(destination ?? this.master!);
     source.start();
     source.stop(ctx.currentTime + duration);
     source.onended = () => {
@@ -628,6 +756,45 @@ export class GameAudio {
       filter.disconnect();
       envelope.disconnect();
     };
+  }
+
+  private glassShatter() {
+    if (!this.context || !this.coreBus) return;
+    const bus = this.coreBus;
+    const ctx = this.context;
+    const now = ctx.currentTime;
+    if (this.noise) {
+      const source = ctx.createBufferSource();
+      source.buffer = this.noise;
+      const high = ctx.createBiquadFilter();
+      high.type = "highpass";
+      high.frequency.setValueAtTime(2400, now);
+      high.frequency.exponentialRampToValueAtTime(7200, now + 0.28);
+      const envelope = ctx.createGain();
+      envelope.gain.setValueAtTime(0.22, now);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
+      source.connect(high);
+      high.connect(envelope);
+      envelope.connect(bus);
+      source.start(now);
+      source.stop(now + 0.36);
+      source.onended = () => {
+        source.disconnect();
+        high.disconnect();
+        envelope.disconnect();
+      };
+    }
+    [2600, 3400, 4200, 5100].forEach((frequency, index) =>
+      this.tone(
+        frequency,
+        frequency * 0.62,
+        index * 0.012,
+        0.1 + index * 0.035,
+        0.075,
+        index % 2 ? "triangle" : "sine",
+        bus,
+      ),
+    );
   }
 
   play(kind: Sound, rank = 4) {
@@ -672,6 +839,8 @@ export class GameAudio {
       if (!this.playCoreBuffer("jump_boing", 1.0, 1.0)) {
         this.tone(280, 860, 0, 0.22, 0.12, "sine");
       }
+    } else if (kind === "glass_break") {
+      this.glassShatter();
     } else if (kind === "land") {
       if (!this.playCoreBuffer("land_thump", 1.0, 0.95)) {
         this.tone(110, 48, 0, 0.12, 0.12, "triangle");

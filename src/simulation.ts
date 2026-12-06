@@ -5,6 +5,11 @@ import {
   type Difficulty,
   type Mode,
   type CourseObject,
+  type TrackPattern,
+  type ThemeMix,
+  type TrackStyle,
+  type BallStyle,
+  type CameraView,
 } from "./course";
 import { Physics, STEP } from "./physics";
 export const STEERING_LIMIT = 6.5;
@@ -15,6 +20,7 @@ export interface GameEvent {
     | "milestone"
     | "shield"
     | "damage"
+    | "glass_break"
     | "blocked"
     | "jump"
     | "land"
@@ -41,11 +47,17 @@ export class Simulation {
   easyShield = true;
   speedMultiplier = 1.0;
   nearDanger = false;
+  trackPattern: TrackPattern = "classic";
+  themeMix: ThemeMix = "aqua";
+  trackStyle: TrackStyle = "classic";
+  ballStyle: BallStyle = "classic";
+  cameraView: CameraView = "normal";
   physics: Physics;
   chunks: Chunk[] = [];
   private accumulator = 0;
   private hurtUntil = 0;
   private shieldReadyAt = 0;
+  private jumpReadyAt = 0;
   private blockedUntil = new Map<number, number>();
   private nextChunk = 0;
   private readonly physicsChunks = new Set<number>();
@@ -119,6 +131,7 @@ export class Simulation {
     this.accumulator = 0;
     this.hurtUntil = 0;
     this.shieldReadyAt = 0;
+    this.jumpReadyAt = 0;
     this.nextChunk = 0;
     this.physicsChunks.clear();
     this.chunkRanks.clear();
@@ -134,6 +147,18 @@ export class Simulation {
   start() {
     if (this.phase === "ready") this.phase = "running";
   }
+  jump() {
+    if (
+      this.phase !== "running" ||
+      this.time < this.jumpReadyAt ||
+      !this.physics.grounded
+    )
+      return false;
+    this.physics.jump(this.speed);
+    this.jumpReadyAt = this.time + 0.55;
+    this.emit("jump");
+    return true;
+  }
   private appendChunk() {
     const last = this.chunks.at(-1);
     const chunk = createChunk(
@@ -143,6 +168,7 @@ export class Simulation {
       this.mode,
       this.rank,
       this.difficulty,
+      this.trackPattern,
     );
     this.chunks.push(chunk);
     this.chunkRanks.set(chunk.id, this.rank);
@@ -205,6 +231,36 @@ export class Simulation {
     }
     this.emit("damage");
   }
+  private breakGlass(object: CourseObject, direction: number) {
+    if (object.consumed) return;
+    object.consumed = true;
+    this.physics.removeObject(object.id);
+    if (
+      (this.autoPilot || this.easyShield) &&
+      this.time >= this.shieldReadyAt
+    ) {
+      this.hurtUntil = this.time + 0.55;
+      this.shieldReadyAt = this.time + (this.autoPilot ? 2.2 : 3.6);
+      this.emit("glass_break");
+      this.emit("shield");
+      return;
+    }
+    this.hurtUntil = this.time + 0.65;
+    this.damageCount++;
+    if (this.rank <= 1) {
+      if (this.autoPilot) {
+        this.emit("glass_break");
+        this.emit("shield");
+        return;
+      }
+      this.phase = "lost";
+    } else {
+      this.rank--;
+      this.physics.resize(this.rank);
+      this.physics.hurt(direction * 0.45);
+    }
+    this.emit("glass_break");
+  }
   private contact(object: CourseObject) {
     if (object.consumed) return;
     if (object.kind === "jump") {
@@ -224,7 +280,9 @@ export class Simulation {
         this.physics.repel(object.id);
         this.emit("blocked");
       }
-    } else this.damage(Math.sign(this.x - object.x) || 1);
+    } else if (object.kind === "glass")
+      this.breakGlass(object, Math.sign(this.x - object.x) || 1);
+    else this.damage(Math.sign(this.x - object.x) || 1);
   }
   private checkNearDanger() {
     const dNow = this.distance;
@@ -233,7 +291,13 @@ export class Simulation {
     for (const chunk of this.chunks) {
       for (const o of chunk.objects) {
         if (o.consumed) continue;
-        if (o.kind !== "spike" && o.kind !== "gate" && o.kind !== "bumper")
+        if (
+          o.kind !== "spike" &&
+          o.kind !== "spike_wall" &&
+          o.kind !== "glass" &&
+          o.kind !== "gate" &&
+          o.kind !== "bumper"
+        )
           continue;
         const dd = o.distance - dNow;
         if (dd < -0.4 || dd > 5.2) continue;
@@ -243,7 +307,7 @@ export class Simulation {
               Math.sin(this.time * (o.frequency ?? 1.6) + (o.phase ?? o.id)) *
                 (o.travel ?? 2.3)
             : o.x;
-        if (Math.abs(px - ox) < o.width + r + 0.95) {
+        if (o.kind === "spike_wall" || Math.abs(px - ox) < o.width + r + 0.95) {
           this.nearDanger = true;
           return;
         }
@@ -340,6 +404,31 @@ export class Simulation {
             if (distX < dangerRadius && dd < look * 0.85) {
               score -= 120 * dangerScale * urgency * (dangerRadius - distX);
             }
+          } else if (o.kind === "glass") {
+            const dangerRadius = o.width + this.physics.radius + 0.3;
+            const distX = Math.abs(cx - o.x);
+            if (distX < dangerRadius && dd < look * 0.9) {
+              let rewardBehind = false;
+              for (const otherChunk of this.chunks) {
+                for (const reward of otherChunk.objects) {
+                  if (reward.consumed) continue;
+                  if (
+                    (reward.kind === "wild" ||
+                      (reward.kind === "ball" && reward.rank === this.rank)) &&
+                    reward.distance > o.distance - 0.5 &&
+                    reward.distance < o.distance + 9 &&
+                    Math.abs(reward.x - o.x) < 1.5
+                  ) {
+                    rewardBehind = true;
+                    break;
+                  }
+                }
+                if (rewardBehind) break;
+              }
+              score += rewardBehind
+                ? 70 * urgency
+                : -115 * dangerScale * urgency * (dangerRadius - distX);
+            }
           }
         }
       }
@@ -357,6 +446,27 @@ export class Simulation {
       }
     }
     return undefined;
+  }
+  private autoJumpIfNeeded() {
+    if (
+      !this.autoPilot ||
+      !this.physics.grounded ||
+      this.time < this.jumpReadyAt
+    )
+      return;
+    const threshold = Math.max(2.1, Math.max(4, this.speed) * 0.45);
+    for (const chunk of this.chunks) {
+      for (const o of chunk.objects) {
+        if (o.kind !== "spike_wall") continue;
+        const dd = o.distance - this.distance;
+        if (dd > 0.15 && dd <= threshold) {
+          this.physics.jump(this.speed);
+          this.jumpReadyAt = this.time + 0.9;
+          this.emit("jump");
+          return;
+        }
+      }
+    }
   }
   update(dt: number): GameEvent[] {
     this.events = [];
@@ -393,6 +503,7 @@ export class Simulation {
         -STEERING_LIMIT,
         Math.min(STEERING_LIMIT, this.targetX),
       );
+      this.autoJumpIfNeeded();
       const contacts = this.physics.step(this.targetX, this.speed, this.time);
       this.distance = Math.max(
         this.distance,

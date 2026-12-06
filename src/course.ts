@@ -1,6 +1,30 @@
 export type Mode = "normal" | "endless";
 export type Difficulty = "normal" | "hard" | "extraHard";
-export type ObjectKind = "ball" | "wild" | "spike" | "gate" | "bumper" | "jump";
+export type ObjectKind =
+  | "ball"
+  | "wild"
+  | "spike"
+  | "spike_wall"
+  | "glass"
+  | "gate"
+  | "bumper"
+  | "jump";
+export type TrackPattern = "classic" | "glass" | "spike" | "zigzag" | "all";
+export type ThemeId = "aqua" | "neon" | "sunset" | "candy" | "galaxy";
+export type ThemeMix = ThemeId | "mix2" | "mix3" | "mix4" | "all";
+export type TrackStyle = "classic" | "neon" | "rainbow" | "ice" | "auto";
+export type BallStyle = "classic" | "emoji";
+export type CameraView = "normal" | "close" | "high";
+export interface VisualTheme {
+  id: ThemeId;
+  name: string;
+  sky: string;
+  water: string;
+  rail: string;
+  tile: string;
+  accent: string;
+  glow: string;
+}
 export interface CourseObject {
   id: number;
   chunk: number;
@@ -100,6 +124,179 @@ export const ENDLESS_THEMES: readonly { sky: string; water: string }[] = [
   { sky: "#e0d9f5", water: "#b8a4e6" },
   { sky: "#b7cee9", water: "#799fc9" },
 ];
+
+export const THEMES: readonly VisualTheme[] = [
+  {
+    id: "aqua",
+    name: "Aqua Classic",
+    sky: "#bdebf3",
+    water: "#86d6e6",
+    rail: "#a56bed",
+    tile: "#d9ebee",
+    accent: "#8159d9",
+    glow: "#7fe3dc",
+  },
+  {
+    id: "neon",
+    name: "Neon Cyber",
+    sky: "#08041c",
+    water: "#160b3d",
+    rail: "#00f5ff",
+    tile: "#1f0b3a",
+    accent: "#ff2bd6",
+    glow: "#00f5ff",
+  },
+  {
+    id: "sunset",
+    name: "Sunset Gold",
+    sky: "#ffd7a8",
+    water: "#ff9e64",
+    rail: "#e85d55",
+    tile: "#ffe3bd",
+    accent: "#ff7a00",
+    glow: "#ffd166",
+  },
+  {
+    id: "candy",
+    name: "Candy Pastel",
+    sky: "#ffe4f3",
+    water: "#ffb3d9",
+    rail: "#e88bd0",
+    tile: "#ffeaf6",
+    accent: "#ff5fa2",
+    glow: "#b8a6ff",
+  },
+  {
+    id: "galaxy",
+    name: "Dark Galaxy",
+    sky: "#05051a",
+    water: "#1b1440",
+    rail: "#7b5cff",
+    tile: "#1a1233",
+    accent: "#b06cff",
+    glow: "#78e0ff",
+  },
+];
+
+export const THEME_CHOICES: readonly { id: ThemeMix; name: string }[] = [
+  ...THEMES.map((theme) => ({ id: theme.id, name: theme.name })),
+  { id: "mix2", name: "Mix 2 · Aqua + Neon" },
+  { id: "mix3", name: "Mix 3 · Aqua + Neon + Sunset" },
+  { id: "mix4", name: "Mix 4 · Add Candy" },
+  { id: "all", name: "Mix All · Every Theme" },
+];
+
+export const TRACK_STYLE_CHOICES: readonly {
+  id: TrackStyle;
+  name: string;
+}[] = [
+  { id: "classic", name: "Classic Tile" },
+  { id: "neon", name: "Neon Grid" },
+  { id: "rainbow", name: "Rainbow Highway" },
+  { id: "ice", name: "Crystal Ice" },
+  { id: "auto", name: "Auto-Mix Tracks" },
+];
+
+export const BALL_STYLE_CHOICES: readonly {
+  id: BallStyle;
+  name: string;
+}[] = [
+  { id: "classic", name: "Classic Number Ball" },
+  { id: "emoji", name: "3D Emoji Ball" },
+];
+
+export const CAMERA_CHOICES: readonly { id: CameraView; name: string }[] = [
+  { id: "normal", name: "Normal View" },
+  { id: "close", name: "Dynamic Close" },
+  { id: "high", name: "High View" },
+];
+
+export const TRACK_PATTERN_CHOICES: readonly {
+  id: TrackPattern;
+  name: string;
+}[] = [
+  { id: "classic", name: "Classic Mix" },
+  { id: "glass", name: "Glass Breaker" },
+  { id: "spike", name: "Spike Jump Gauntlet" },
+  { id: "zigzag", name: "Zig-Zag Slalom" },
+  { id: "all", name: "Mix All Patterns" },
+];
+
+export const EMOJI_RANKS: readonly string[] = [
+  "🐣",
+  "🐥",
+  "🐤",
+  "🦊",
+  "🐼",
+  "🦁",
+  "🐯",
+  "🦄",
+  "🐸",
+  "🐙",
+  "🐲",
+  "👑",
+  "🌟",
+  "🚀",
+  "🪐",
+  "🦖",
+  "🧿",
+  "💎",
+  "🔥",
+  "🌈",
+];
+
+export function emojiOfRank(rank: number): string {
+  const index = Math.max(0, Math.floor(rank) - 1) % EMOJI_RANKS.length;
+  return EMOJI_RANKS[index];
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+  const value = hex.replace("#", "");
+  return [
+    parseInt(value.slice(0, 2), 16),
+    parseInt(value.slice(2, 4), 16),
+    parseInt(value.slice(4, 6), 16),
+  ];
+}
+export function blendHex(a: string, b: string, t: number): string {
+  const [r1, g1, b1] = hexToRgb(a);
+  const [r2, g2, b2] = hexToRgb(b);
+  const mix = (x: number, y: number) =>
+    Math.round(x + (y - x) * Math.max(0, Math.min(1, t)))
+      .toString(16)
+      .padStart(2, "0");
+  return `#${mix(r1, r2)}${mix(g1, g2)}${mix(b1, b2)}`;
+}
+export function themesForMix(mix: ThemeMix): ThemeId[] {
+  if (mix === "mix2") return ["aqua", "neon"];
+  if (mix === "mix3") return ["aqua", "neon", "sunset"];
+  if (mix === "mix4") return ["aqua", "neon", "sunset", "candy"];
+  if (mix === "all") return THEMES.map((theme) => theme.id);
+  return [mix];
+}
+export function resolveTheme(mix: ThemeMix): VisualTheme {
+  const ids = themesForMix(mix);
+  const selected = ids
+    .map((id) => THEMES.find((theme) => theme.id === id))
+    .filter((theme): theme is VisualTheme => Boolean(theme));
+  if (selected.length === 1) return selected[0];
+  const average = (key: keyof Omit<VisualTheme, "id" | "name">) => {
+    let color = selected[0][key];
+    for (let i = 1; i < selected.length; i++)
+      color = blendHex(color, selected[i][key], 1 / (i + 1));
+    return color;
+  };
+  return {
+    id: selected[0].id,
+    name: mix === "all" ? "All Themes Mix" : `Theme Mix ${selected.length}`,
+    sky: average("sky"),
+    water: average("water"),
+    rail: average("rail"),
+    tile: average("tile"),
+    accent: average("accent"),
+    glow: average("glow"),
+  };
+}
 const COLORS = [
   "#ff9f1c", // 2: vivid amber
   "#65dc26", // 4: electric lime
@@ -175,6 +372,7 @@ export function createChunk(
   mode: Mode,
   baseRank: number,
   difficulty: Difficulty = "normal",
+  pattern: TrackPattern = "classic",
 ): Chunk {
   const stage = STAGES[Math.max(0, Math.min(STAGES.length - 1, stageIndex))],
     length = mode === "endless" ? 88 : stage.length;
@@ -335,6 +533,42 @@ export function createChunk(
     } else {
       add("gate", -2.8, 66, 0, 0.45);
       add("gate", 2.8, 66, 0, 0.45);
+    }
+  }
+
+  // Endless track patterns layer signature hazards and rewards on top of the
+  // classic lane layout. Normal stages keep their curated classic design.
+  if (mode === "endless") {
+    const patternId: TrackPattern =
+      pattern === "all"
+        ? (["classic", "glass", "spike", "zigzag"] as const)[id % 4]
+        : pattern;
+    if (patternId === "glass") {
+      for (const [x, d] of [
+        [-2.25, 31],
+        [2.25, 31],
+        [-2.25, 66],
+        [2.25, 66],
+      ] as const)
+        add("glass", x, d, 0, 1.2);
+      add("ball", -2.25, 34.5, baseRank + 5);
+      add("wild", 0, 35.5, baseRank + 7);
+      add("ball", 2.25, 69.5, baseRank + 6);
+    } else if (patternId === "spike") {
+      // Keep both barriers on continuous floor so the jump never starts or
+      // lands on a ramp, gap, or narrow bridge segment.
+      add("spike_wall", 0, 26, 0, 3.55);
+      add("spike_wall", 0, 40, 0, 3.55);
+      add("wild", 0, 30, baseRank + 6);
+      add("ball", -1.65, 44, baseRank + 6);
+      add("ball", 1.65, 44, baseRank + 6);
+    } else if (patternId === "zigzag") {
+      const side = id % 2 === 0 ? 1 : -1;
+      add("spike", -2.35 * side, 23, 0, 0.7);
+      add("spike", 2.35 * side, 34, 0, 0.7);
+      add("spike", -2.35 * side, 48, 0, 0.7);
+      add("spike", 2.35 * side, 58, 0, 0.7);
+      add("wild", side * 1.9, 28, baseRank + 6);
     }
   }
 

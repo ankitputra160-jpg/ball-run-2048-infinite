@@ -92,7 +92,9 @@ export class Physics {
           ? this.heightAt(chunk, object.distance) + 0.07
           : object.kind === "spike"
             ? 0.28
-            : 1.15;
+            : object.kind === "glass" || object.kind === "spike_wall"
+              ? 0.02
+              : 1.15;
       const body = this.world.createRigidBody(
         desc.setTranslation(object.x, y, this.origin - object.distance),
       );
@@ -114,6 +116,14 @@ export class Physics {
           0.13,
           0.48,
         ).setSensor(true);
+      else if (object.kind === "glass")
+        collider = RAPIER.ColliderDesc.cuboid(object.width, 1.05, 0.16)
+          .setTranslation(0, 1.05, 0)
+          .setSensor(true);
+      else if (object.kind === "spike_wall")
+        collider = RAPIER.ColliderDesc.cuboid(object.width, 0.42, 0.24)
+          .setTranslation(0, 0.42, 0)
+          .setSensor(true);
       else
         collider = RAPIER.ColliderDesc.cylinder(1.15, object.width)
           .setFriction(0.25)

@@ -17,6 +17,15 @@
     <main id="game" aria-label="Ball Run 2048 Game">
       <div id="scene"></div>
       <div id="popups" class="popups" aria-hidden="true"></div>
+      <div
+        id="brand-overlay"
+        class="brand-overlay"
+        aria-label="Custom stream branding overlay"
+        hidden
+      >
+        <img id="brand-logo" alt="Custom logo" hidden />
+        <div id="brand-text"></div>
+      </div>
       <header class="topbar">
         <a class="brand" href="./" aria-label="Ball Run 2048 Home"
           ><span class="brand-orb">2</span
@@ -107,10 +116,13 @@
         <p id="mode-description" class="mode-description">
           Endless procedural track · Roll for 15+ minutes nonstop
         </p>
+        <button id="randomize-look" class="look-button" type="button">
+          🎲 Randomize Look
+        </button>
         <button id="start" class="primary">Start Rolling <span>→</span></button>
         <div class="control-hint">
           <span class="drag-symbol">↔</span> Drag to steer <i></i> <kbd>←</kbd
-          ><kbd>→</kbd> Arrow keys
+          ><kbd>→</kbd> Arrows <i></i> <kbd>↑</kbd> / W / swipe up to jump
         </div>
       </section>
       <div id="playing-hint" class="playing-hint" hidden>
@@ -170,6 +182,116 @@
             ></span
           ><input id="effects" type="checkbox" checked
         /></label>
+        <div class="settings-section">
+          <span class="section-title">AUDIO MIXER</span>
+          <label for="core-volume"
+            >Core SFX <span id="core-volume-label">85%</span></label
+          ><input id="core-volume" type="range" min="0" max="100" value="85" />
+          <label for="meme-volume"
+            >Meme / Funny SFX <span id="meme-volume-label">70%</span></label
+          ><input id="meme-volume" type="range" min="0" max="100" value="70" />
+          <label for="bgm-volume"
+            >BGM <span id="bgm-volume-label">55%</span></label
+          ><input id="bgm-volume" type="range" min="0" max="100" value="55" />
+          <label class="music-import-label" for="music-import"
+            >Custom Music <small>MP3, WAV, OGG, M4A · multi-file import</small
+            ><input id="music-import" type="file" accept="audio/*" multiple
+          /></label>
+          <div id="music-list" class="music-list"></div>
+          <button id="music-clear" type="button" class="text-button">
+            Clear custom music
+          </button>
+          <p id="music-status" class="music-status"></p>
+        </div>
+        <div class="settings-section">
+          <span class="section-title">LOOK &amp; STYLE</span>
+          <label for="theme-select">Theme</label>
+          <select id="theme-select">
+            <option value="aqua">Aqua Classic</option>
+            <option value="neon">Neon Cyber</option>
+            <option value="sunset">Sunset Gold</option>
+            <option value="candy">Candy Pastel</option>
+            <option value="galaxy">Dark Galaxy</option>
+            <option value="mix2">Mix 2 · Aqua + Neon</option>
+            <option value="mix3">Mix 3 · Aqua + Neon + Sunset</option>
+            <option value="mix4">Mix 4 · Add Candy</option>
+            <option value="all">Mix All · Every Theme</option>
+          </select>
+          <label for="style-select">Track Style</label>
+          <select id="style-select">
+            <option value="classic">Classic Tile</option>
+            <option value="neon">Neon Grid</option>
+            <option value="rainbow">Rainbow Highway</option>
+            <option value="ice">Crystal Ice</option>
+            <option value="auto">Auto-Mix Tracks</option>
+          </select>
+          <label for="ball-select">Ball Style</label>
+          <select id="ball-select">
+            <option value="classic">Classic Number Ball</option>
+            <option value="emoji">3D Emoji Ball</option>
+          </select>
+          <label for="camera-select">Camera View</label>
+          <select id="camera-select">
+            <option value="normal">Normal View</option>
+            <option value="close">Dynamic Close</option>
+            <option value="high">High View</option>
+          </select>
+          <label for="pattern-select">Track Pattern</label>
+          <select id="pattern-select">
+            <option value="classic">Classic Mix</option>
+            <option value="glass">Glass Breaker</option>
+            <option value="spike">Spike Jump Gauntlet</option>
+            <option value="zigzag">Zig-Zag Slalom</option>
+            <option value="all">Mix All Patterns</option>
+          </select>
+        </div>
+        <div class="settings-section">
+          <span class="section-title">STREAM BRAND OVERLAY</span>
+          <label class="toggle-row" for="overlay-visible"
+            ><span
+              >Show custom overlay<small
+                >Logo and text stay on screen but lock during gameplay.</small
+              ></span
+            ><input id="overlay-visible" type="checkbox"
+          /></label>
+          <label for="logo-import"
+            >Logo image <small>PNG, JPG, SVG or WebP</small></label
+          ><input id="logo-import" type="file" accept="image/*" />
+          <button id="logo-remove" type="button" class="text-button">
+            Remove logo
+          </button>
+          <label for="brand-text-input">Custom text</label>
+          <input
+            id="brand-text-input"
+            type="text"
+            maxlength="40"
+            placeholder="Your channel or tagline"
+          />
+          <label for="brand-font">Glowing font style</label>
+          <select id="brand-font">
+            <option value="neon">Neon Pulse</option>
+            <option value="gold">Golden Glow</option>
+            <option value="bubble">Bubble Pop</option>
+            <option value="arcade">Arcade Chrome</option>
+            <option value="glow">Aurora Glow</option>
+          </select>
+          <label for="brand-zoom"
+            >Zoom <span id="brand-zoom-label">100%</span></label
+          ><input id="brand-zoom" type="range" min="40" max="250" value="100" />
+          <label for="brand-opacity"
+            >Opacity <span id="brand-opacity-label">85%</span></label
+          ><input
+            id="brand-opacity"
+            type="range"
+            min="20"
+            max="100"
+            value="85"
+          />
+          <p class="settings-note">
+            Drag the overlay on the start screen to position it. It becomes
+            click-through while you play.
+          </p>
+        </div>
         <label for="speed-setting"
           >Ball Speed <span id="speed-label">1.30x · Fast</span></label
         ><input

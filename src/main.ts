@@ -10,7 +10,21 @@ import { Physics } from "./physics";
 import { Simulation, STEERING_LIMIT, type GameEvent } from "./simulation";
 import { GameView } from "./render";
 import { GameAudio } from "./audio";
-import { loadProgress, saveProgress, unlocked } from "./progress";
+import {
+  loadProgress,
+  saveProgress,
+  unlocked,
+  type OverlayFont,
+} from "./progress";
+import {
+  clearMusicTracks,
+  loadLogo,
+  loadMusicTracks,
+  removeLogo,
+  saveLogo,
+  saveMusicTracks,
+  type StoredMusicTrack,
+} from "./storage";
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
@@ -26,7 +40,20 @@ let mode: Mode = progress.mode,
   lastTime = 0,
   hintUntil = 0;
 const keys = new Set<string>();
-let pointer: { id: number; x: number; target: number } | null = null;
+let pointer: {
+  id: number;
+  x: number;
+  startY: number;
+  target: number;
+  jumped: boolean;
+} | null = null;
+let musicTracks: StoredMusicTrack[] = [];
+let logoUrl: string | null = null;
+let overlayDrag: {
+  id: number;
+  offsetX: number;
+  offsetY: number;
+} | null = null;
 
 function formatTimer(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
@@ -52,6 +79,169 @@ function formatSpeedLabel(mult: number): string {
   return `${mult.toFixed(2)}x · ${tag}`;
 }
 
+function applyLook() {
+  progress.themeMix = el<HTMLSelectElement>("theme-select")
+    .value as typeof progress.themeMix;
+  progress.trackStyle = el<HTMLSelectElement>("style-select")
+    .value as typeof progress.trackStyle;
+  progress.ballStyle = el<HTMLSelectElement>("ball-select")
+    .value as typeof progress.ballStyle;
+  progress.cameraView = el<HTMLSelectElement>("camera-select")
+    .value as typeof progress.cameraView;
+  progress.trackPattern = el<HTMLSelectElement>("pattern-select")
+    .value as typeof progress.trackPattern;
+  sim.themeMix = progress.themeMix;
+  sim.trackStyle = progress.trackStyle;
+  sim.ballStyle = progress.ballStyle;
+  sim.cameraView = progress.cameraView;
+  sim.trackPattern = progress.trackPattern;
+  if (view) {
+    view.setTrackStyle(progress.trackStyle);
+    view.setThemeMix(progress.themeMix);
+    view.setBallStyle(progress.ballStyle);
+    view.setCameraView(progress.cameraView);
+  }
+  persist();
+}
+
+function syncAppearanceControls() {
+  el<HTMLSelectElement>("theme-select").value = progress.themeMix;
+  el<HTMLSelectElement>("style-select").value = progress.trackStyle;
+  el<HTMLSelectElement>("ball-select").value = progress.ballStyle;
+  el<HTMLSelectElement>("camera-select").value = progress.cameraView;
+  el<HTMLSelectElement>("pattern-select").value = progress.trackPattern;
+}
+
+function applyOverlay() {
+  const overlay = el("brand-overlay"),
+    logo = el<HTMLImageElement>("brand-logo"),
+    text = el("brand-text"),
+    hasContent = Boolean(logoUrl || progress.overlayText.trim());
+  overlay.hidden = !progress.overlayVisible || !hasContent;
+  overlay.className = `brand-overlay font-${progress.overlayFont}${
+    overlayDrag ? " dragging" : ""
+  }`;
+  overlay.style.left = `${progress.overlayX * 100}%`;
+  overlay.style.top = `${progress.overlayY * 100}%`;
+  overlay.style.opacity = String(progress.overlayOpacity);
+  overlay.style.setProperty("--brand-scale", progress.overlayScale.toFixed(2));
+  text.textContent = progress.overlayText;
+  logo.hidden = !logoUrl;
+  if (logoUrl) logo.src = logoUrl;
+  else logo.removeAttribute("src");
+  const visible = el<HTMLInputElement>("overlay-visible");
+  visible.checked = progress.overlayVisible;
+}
+
+function syncCustomMusic() {
+  audio.setCustomTracks(
+    musicTracks.map((track) => ({
+      id: track.id,
+      name: track.name,
+      blob: track.blob,
+    })),
+  );
+}
+
+function formatBytes(bytes: number) {
+  return bytes > 1024 * 1024
+    ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+    : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function renderMusicList() {
+  const list = el("music-list");
+  list.replaceChildren();
+  if (!musicTracks.length) {
+    const empty = document.createElement("p");
+    empty.className = "music-empty";
+    empty.textContent =
+      "No custom tracks yet. The procedural arcade BGM keeps playing.";
+    list.append(empty);
+  }
+  for (const track of musicTracks) {
+    const row = document.createElement("div");
+    row.className = "music-item";
+    const name = document.createElement("b");
+    name.textContent = track.name;
+    const meta = document.createElement("small");
+    meta.textContent = formatBytes(track.blob.size);
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "music-remove";
+    remove.setAttribute("aria-label", `Remove ${track.name}`);
+    remove.textContent = "×";
+    remove.addEventListener("click", () => {
+      musicTracks = musicTracks.filter((item) => item.id !== track.id);
+      void saveMusicTracks(musicTracks);
+      syncCustomMusic();
+      renderMusicList();
+    });
+    row.append(name, meta, remove);
+    list.append(row);
+  }
+  el<HTMLButtonElement>("music-clear").disabled = !musicTracks.length;
+  el("music-status").textContent = musicTracks.length
+    ? `${musicTracks.length} custom track${musicTracks.length === 1 ? "" : "s"} · ${
+        musicTracks.length === 1 ? "single track loops" : "playlist loops"
+      }`
+    : "Custom music mutes procedural BGM while it plays.";
+}
+
+async function importMusic(files: FileList | null) {
+  if (!files?.length) return;
+  for (const file of Array.from(files)) {
+    if (!file.type.startsWith("audio/")) continue;
+    musicTracks.push({
+      id:
+        typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+      name: file.name,
+      type: file.type,
+      blob: file,
+      added: Date.now(),
+    });
+  }
+  await saveMusicTracks(musicTracks);
+  syncCustomMusic();
+  renderMusicList();
+  audio.play("click");
+}
+
+function syncMixerControls() {
+  const set = (
+    id: string,
+    labelId: string,
+    value: number,
+    channel: "core" | "meme" | "bgm",
+  ) => {
+    el<HTMLInputElement>(id).value = String(Math.round(value * 100));
+    el(labelId).textContent = `${Math.round(value * 100)}%`;
+    audio.setChannelVolume(channel, value);
+  };
+  set("core-volume", "core-volume-label", progress.coreVolume, "core");
+  set("meme-volume", "meme-volume-label", progress.memeVolume, "meme");
+  set("bgm-volume", "bgm-volume-label", progress.bgmVolume, "bgm");
+}
+
+function syncOverlayControls() {
+  el<HTMLInputElement>("brand-text-input").value = progress.overlayText;
+  el<HTMLSelectElement>("brand-font").value = progress.overlayFont;
+  el<HTMLInputElement>("brand-zoom").value = String(
+    Math.round(progress.overlayScale * 100),
+  );
+  el("brand-zoom-label").textContent =
+    `${Math.round(progress.overlayScale * 100)}%`;
+  el<HTMLInputElement>("brand-opacity").value = String(
+    Math.round(progress.overlayOpacity * 100),
+  );
+  el("brand-opacity-label").textContent =
+    `${Math.round(progress.overlayOpacity * 100)}%`;
+  el<HTMLInputElement>("overlay-visible").checked = progress.overlayVisible;
+  applyOverlay();
+}
+
 function persist() {
   progress.mode = mode;
   progress.difficulty = difficulty;
@@ -59,8 +249,18 @@ function persist() {
   progress.sound = audio.enabled;
   progress.bgm = audio.bgmEnabled;
   progress.volume = audio.volume;
+  progress.coreVolume = audio.coreVolume;
+  progress.memeVolume = audio.memeVolume;
+  progress.bgmVolume = audio.bgmVolume;
   progress.autoPilot = sim.autoPilot;
   progress.easyShield = sim.easyShield;
+  if (sim) {
+    progress.themeMix = sim.themeMix;
+    progress.trackStyle = sim.trackStyle;
+    progress.ballStyle = sim.ballStyle;
+    progress.cameraView = sim.cameraView;
+    progress.trackPattern = sim.trackPattern;
+  }
   saveProgress(progress);
 }
 
@@ -213,14 +413,22 @@ function reset(start = false) {
   settingsPaused = false;
   for (const id of ["result", "paused", "settings", "stages"])
     el<HTMLDialogElement>(id).close();
+  sim.themeMix = progress.themeMix;
+  sim.trackStyle = progress.trackStyle;
+  sim.ballStyle = progress.ballStyle;
+  sim.cameraView = progress.cameraView;
+  sim.trackPattern = progress.trackPattern;
   sim.reset(mode, mode === "endless" ? 0 : selectedStage, difficulty);
   sim.speedMultiplier = progress.ballSpeed;
   view.reset(sim);
   view.setFaceEnabled(progress.ballFace);
   view.setEyes(progress.eyes);
+  view.setBallStyle(progress.ballStyle);
+  view.setCameraView(progress.cameraView);
   view.reducedMotion = progress.reducedMotion;
   finished = false;
   el("game").classList.toggle("is-playing", start);
+  applyOverlay();
   el("popups").replaceChildren();
   el("intro").hidden = start;
   el("playing-hint").hidden = true;
@@ -365,6 +573,8 @@ function handleEvent(event: GameEvent) {
     audio.play("bounce");
   } else if (event.type === "damage") {
     audio.play("damage");
+  } else if (event.type === "glass_break") {
+    audio.play("glass_break");
   } else if (event.type === "jump") {
     audio.play("jump");
   } else if (event.type === "land") {
@@ -451,14 +661,30 @@ async function boot() {
     sim.autoPilot = progress.autoPilot;
     sim.easyShield = progress.easyShield;
     sim.speedMultiplier = progress.ballSpeed;
+    sim.themeMix = progress.themeMix;
+    sim.trackStyle = progress.trackStyle;
+    sim.ballStyle = progress.ballStyle;
+    sim.cameraView = progress.cameraView;
+    sim.trackPattern = progress.trackPattern;
     view = new GameView(el("scene"));
     view.setFaceEnabled(progress.ballFace);
     audio.enabled = progress.sound;
     audio.bgmEnabled = progress.bgm;
     audio.setVolume(progress.volume);
+    audio.setChannelVolume("core", progress.coreVolume);
+    audio.setChannelVolume("meme", progress.memeVolume);
+    audio.setChannelVolume("bgm", progress.bgmVolume);
+    musicTracks = await loadMusicTracks();
+    syncCustomMusic();
+    const savedLogo = await loadLogo();
+    if (savedLogo) logoUrl = URL.createObjectURL(savedLogo);
     updateSound();
     updateAutoPilotUI();
     updateCleanHud();
+    syncAppearanceControls();
+    syncMixerControls();
+    syncOverlayControls();
+    renderMusicList();
     el<HTMLInputElement>("shield-setting").checked = sim.easyShield;
     el<HTMLInputElement>("face-setting").checked = progress.ballFace;
     el<HTMLInputElement>("eyes").checked = progress.eyes;
@@ -583,6 +809,169 @@ async function boot() {
       el("volume-label").textContent = `${Math.round(audio.volume * 100)}%`;
       persist();
     });
+    for (const channel of ["core", "meme", "bgm"] as const) {
+      el(`${channel}-volume`).addEventListener("input", () => {
+        const value =
+          Number(el<HTMLInputElement>(`${channel}-volume`).value) / 100;
+        audio.setChannelVolume(channel, value);
+        progress[
+          channel === "core"
+            ? "coreVolume"
+            : channel === "meme"
+              ? "memeVolume"
+              : "bgmVolume"
+        ] = value;
+        el(`${channel}-volume-label`).textContent =
+          `${Math.round(value * 100)}%`;
+        persist();
+      });
+    }
+    el<HTMLInputElement>("music-import").addEventListener("change", () => {
+      const input = el<HTMLInputElement>("music-import");
+      void importMusic(input.files).then(() => {
+        input.value = "";
+      });
+    });
+    el("music-clear").addEventListener("click", () => {
+      musicTracks = [];
+      void clearMusicTracks();
+      syncCustomMusic();
+      renderMusicList();
+      audio.play("click");
+    });
+    for (const id of [
+      "theme-select",
+      "style-select",
+      "ball-select",
+      "camera-select",
+      "pattern-select",
+    ])
+      el(id).addEventListener("change", () => {
+        applyLook();
+        audio.play("click");
+      });
+    el("randomize-look").addEventListener("click", () => {
+      const themes = [
+        "aqua",
+        "neon",
+        "sunset",
+        "candy",
+        "galaxy",
+        "mix2",
+        "mix3",
+        "mix4",
+        "all",
+      ] as const;
+      const styles = ["classic", "neon", "rainbow", "ice", "auto"] as const;
+      const balls = ["classic", "emoji"] as const;
+      const cameras = ["normal", "close", "high"] as const;
+      const pick = <T>(items: readonly T[]) =>
+        items[Math.floor(Math.random() * items.length)];
+      progress.themeMix = pick(themes);
+      progress.trackStyle = pick(styles);
+      progress.ballStyle = pick(balls);
+      progress.cameraView = pick(cameras);
+      syncAppearanceControls();
+      applyLook();
+      if (sim.phase === "ready") reset();
+      audio.play("click");
+    });
+
+    el("overlay-visible").addEventListener("change", () => {
+      progress.overlayVisible = el<HTMLInputElement>("overlay-visible").checked;
+      applyOverlay();
+      persist();
+    });
+    el<HTMLInputElement>("brand-text-input").addEventListener("input", () => {
+      progress.overlayText = el<HTMLInputElement>(
+        "brand-text-input",
+      ).value.slice(0, 40);
+      applyOverlay();
+      persist();
+    });
+    el<HTMLSelectElement>("brand-font").addEventListener("change", () => {
+      progress.overlayFont = el<HTMLSelectElement>("brand-font")
+        .value as OverlayFont;
+      applyOverlay();
+      persist();
+    });
+    el<HTMLInputElement>("brand-zoom").addEventListener("input", () => {
+      progress.overlayScale =
+        Number(el<HTMLInputElement>("brand-zoom").value) / 100;
+      el("brand-zoom-label").textContent =
+        `${Math.round(progress.overlayScale * 100)}%`;
+      applyOverlay();
+      persist();
+    });
+    el<HTMLInputElement>("brand-opacity").addEventListener("input", () => {
+      progress.overlayOpacity =
+        Number(el<HTMLInputElement>("brand-opacity").value) / 100;
+      el("brand-opacity-label").textContent =
+        `${Math.round(progress.overlayOpacity * 100)}%`;
+      applyOverlay();
+      persist();
+    });
+    el<HTMLInputElement>("logo-import").addEventListener("change", () => {
+      const input = el<HTMLInputElement>("logo-import");
+      const file = input.files?.[0];
+      if (!file || !file.type.startsWith("image/")) return;
+      void saveLogo(file, file.name);
+      if (logoUrl) URL.revokeObjectURL(logoUrl);
+      logoUrl = URL.createObjectURL(file);
+      progress.overlayVisible = true;
+      applyOverlay();
+      persist();
+      input.value = "";
+    });
+    el("logo-remove").addEventListener("click", () => {
+      void removeLogo();
+      if (logoUrl) URL.revokeObjectURL(logoUrl);
+      logoUrl = null;
+      applyOverlay();
+      persist();
+    });
+    const overlay = el("brand-overlay");
+    overlay.addEventListener("pointerdown", (event) => {
+      if (el("game").classList.contains("is-playing") || overlay.hidden) return;
+      event.preventDefault();
+      const rect = overlay.getBoundingClientRect();
+      overlayDrag = {
+        id: event.pointerId,
+        offsetX: event.clientX - (rect.left + rect.width / 2),
+        offsetY: event.clientY - (rect.top + rect.height / 2),
+      };
+      overlay.setPointerCapture(event.pointerId);
+      overlay.classList.add("dragging");
+    });
+    overlay.addEventListener("pointermove", (event) => {
+      if (!overlayDrag || overlayDrag.id !== event.pointerId) return;
+      const game = el("game").getBoundingClientRect();
+      progress.overlayX = Math.max(
+        0.04,
+        Math.min(
+          0.96,
+          (event.clientX - overlayDrag.offsetX - game.left) / game.width,
+        ),
+      );
+      progress.overlayY = Math.max(
+        0.04,
+        Math.min(
+          0.96,
+          (event.clientY - overlayDrag.offsetY - game.top) / game.height,
+        ),
+      );
+      applyOverlay();
+    });
+    const endOverlayDrag = (event: PointerEvent) => {
+      if (overlayDrag?.id !== event.pointerId) return;
+      overlayDrag = null;
+      overlay.classList.remove("dragging");
+      applyOverlay();
+      persist();
+    };
+    overlay.addEventListener("pointerup", endOverlayDrag);
+    overlay.addEventListener("pointercancel", endOverlayDrag);
+    overlay.addEventListener("lostpointercapture", endOverlayDrag);
     el("settings-button").addEventListener("click", () => {
       settingsPaused = sim.phase === "running";
       if (settingsPaused) sim.phase = "paused";
@@ -623,6 +1012,11 @@ async function boot() {
         if (!event.repeat && sim.phase === "running" && !sim.autoPilot)
           sim.targetX += ["arrowleft", "a"].includes(key) ? -0.35 : 0.35;
       }
+      if (key === "w" || key === "arrowup") {
+        event.preventDefault();
+        if (!event.repeat && sim.phase === "running" && !sim.autoPilot)
+          sim.jump();
+      }
       if (event.code === "Space") {
         event.preventDefault();
         if (sim.phase === "ready") reset(true);
@@ -636,7 +1030,19 @@ async function boot() {
     const canvas = view.renderer.domElement;
     canvas.addEventListener("pointerdown", (event) => {
       if (sim.phase !== "running" || pointer || sim.autoPilot) return;
-      pointer = { id: event.pointerId, x: event.clientX, target: sim.targetX };
+      const rect = canvas.getBoundingClientRect(),
+        atEdge =
+          event.clientX - rect.left < rect.width * 0.12 ||
+          rect.right - event.clientX < rect.width * 0.12 ||
+          rect.bottom - event.clientY < rect.height * 0.18;
+      pointer = {
+        id: event.pointerId,
+        x: event.clientX,
+        startY: event.clientY,
+        target: sim.targetX,
+        jumped: atEdge,
+      };
+      if (atEdge) sim.jump();
       canvas.setPointerCapture(event.pointerId);
     });
     canvas.addEventListener("pointermove", (event) => {
@@ -647,6 +1053,16 @@ async function boot() {
         sim.autoPilot
       )
         return;
+      const dx = event.clientX - pointer.x,
+        dy = event.clientY - pointer.startY;
+      if (
+        !pointer.jumped &&
+        pointer.startY - event.clientY > 48 &&
+        Math.abs(dy) > Math.abs(dx) * 1.2
+      ) {
+        sim.jump();
+        pointer.jumped = true;
+      }
       sim.targetX = Math.max(
         -STEERING_LIMIT,
         Math.min(

@@ -437,3 +437,140 @@ test("Ball speed multiplier and Hard/Extra Hard Auto-Pilot run cleanly", () => {
   assert.equal(defaults.ballSpeed, 1.3);
   assert.equal(defaults.ballFace, true);
 });
+
+test("Glass walls shatter, disappear from physics and cost one rank", () => {
+  const glass = { ...obstacle("glass", 0), distance: 6, width: 1.2 };
+  const sim = fixture([glass]);
+  try {
+    const events: GameEvent[] = [];
+    for (let i = 0; i < 180 && !glass.consumed; i++)
+      events.push(...sim.update(1 / 60));
+    assert.equal(glass.consumed, true);
+    assert.ok(events.some((event) => event.type === "glass_break"));
+    assert.equal(sim.rank, 3);
+    assert.equal(sim.damageCount, 1);
+    assert.equal(sim.physics.objectPose(0), null);
+    assert.equal(sim.phase, "running");
+  } finally {
+    sim.dispose();
+  }
+});
+
+test("Easy Shield absorbs a glass shatter without losing a rank", () => {
+  const glass = { ...obstacle("glass", 0), distance: 6, width: 1.2 };
+  const sim = fixture([glass]);
+  sim.easyShield = true;
+  try {
+    const events: GameEvent[] = [];
+    for (let i = 0; i < 180 && !glass.consumed; i++)
+      events.push(...sim.update(1 / 60));
+    assert.equal(glass.consumed, true);
+    assert.ok(events.some((event) => event.type === "glass_break"));
+    assert.ok(events.some((event) => event.type === "shield"));
+    assert.equal(sim.rank, 4);
+    assert.equal(sim.damageCount, 0);
+  } finally {
+    sim.dispose();
+  }
+});
+
+test("Manual jump clears a full-width spike wall cleanly", () => {
+  const wall = {
+    ...obstacle("spike_wall", 0),
+    distance: 9,
+    width: 3.55,
+  };
+  const sim = fixture([wall]);
+  try {
+    let jumped = false;
+    let hits = 0;
+    for (let i = 0; i < 360 && !sim.finished; i++) {
+      const ahead = wall.distance - sim.distance;
+      if (!jumped && ahead > 0.5 && ahead < 3.2 && sim.physics.grounded)
+        jumped = sim.jump();
+      for (const event of sim.update(1 / 60))
+        if (event.type === "damage") hits++;
+    }
+    assert.equal(jumped, true);
+    assert.equal(hits, 0);
+    assert.equal(sim.rank, 4);
+    assert.equal(sim.phase, "running");
+  } finally {
+    sim.dispose();
+  }
+});
+
+test("Every endless pattern contains its signature hazard", () => {
+  const glass = createChunk(1, 0, 0, "endless", 4, "normal", "glass");
+  const spike = createChunk(2, 0, 0, "endless", 4, "normal", "spike");
+  const zigzag = createChunk(3, 0, 0, "endless", 4, "normal", "zigzag");
+  const all = createChunk(5, 0, 0, "endless", 4, "normal", "all");
+  assert.ok(glass.objects.some((object) => object.kind === "glass"));
+  assert.ok(spike.objects.some((object) => object.kind === "spike_wall"));
+  assert.ok(zigzag.objects.some((object) => object.kind === "spike"));
+  assert.ok(
+    new Set(
+      [glass, spike, zigzag, all].flatMap((chunk) =>
+        chunk.objects.map((object) => object.kind),
+      ),
+    ).has("glass"),
+  );
+});
+
+for (const pattern of ["glass", "spike", "zigzag", "all"] as const)
+  test(`Auto-Pilot survives the ${pattern} endless pattern`, () => {
+    const sim = new Simulation();
+    try {
+      sim.trackPattern = pattern;
+      sim.reset("endless");
+      sim.autoPilot = true;
+      sim.easyShield = true;
+      sim.start();
+      let jumps = 0;
+      let glassBreaks = 0;
+      for (let i = 0; i < 4200 && !sim.finished; i++)
+        for (const event of sim.update(1 / 60)) {
+          if (event.type === "jump") jumps++;
+          if (event.type === "glass_break") glassBreaks++;
+        }
+      assert.equal(sim.phase, "running");
+      assert.ok(sim.distance > 260, `only reached ${sim.distance}m`);
+      if (pattern === "spike") assert.ok(jumps >= 2);
+      if (pattern === "glass") assert.ok(glassBreaks >= 1);
+    } finally {
+      sim.dispose();
+    }
+  });
+
+test("Theme, track, ball, camera and overlay settings are validated", () => {
+  const saved = cleanProgress({
+    themeMix: "all",
+    trackStyle: "rainbow",
+    ballStyle: "emoji",
+    cameraView: "high",
+    trackPattern: "spike",
+    coreVolume: 9,
+    memeVolume: -1,
+    bgmVolume: 0.4,
+    overlayVisible: true,
+    overlayText: "STREAM",
+    overlayFont: "gold",
+    overlayX: 2,
+    overlayY: -1,
+    overlayScale: 9,
+    overlayOpacity: 0.1,
+  });
+  assert.equal(saved.themeMix, "all");
+  assert.equal(saved.trackStyle, "rainbow");
+  assert.equal(saved.ballStyle, "emoji");
+  assert.equal(saved.cameraView, "high");
+  assert.equal(saved.trackPattern, "spike");
+  assert.equal(saved.coreVolume, 1);
+  assert.equal(saved.memeVolume, 0);
+  assert.equal(saved.bgmVolume, 0.4);
+  assert.equal(saved.overlayText, "STREAM");
+  assert.equal(saved.overlayScale, 2.5);
+  assert.equal(saved.overlayOpacity, 0.2);
+  assert.equal(saved.overlayX, 0.96);
+  assert.equal(saved.overlayY, 0.04);
+});
