@@ -399,24 +399,38 @@ export class GameAudio {
     )
       return;
     const token = this.customToken;
-    const track =
-      this.customTracks[this.customIndex % this.customTracks.length];
-    const buffer = await this.loadCustomBuffer(track);
-    if (!buffer || token !== this.customToken || !this.context || !this.bgmBus)
+    const count = this.customTracks.length;
+    // Skip undecodable tracks so a single bad file cannot stall the playlist.
+    for (let attempt = 0; attempt < count; attempt++) {
+      const track = this.customTracks[this.customIndex % count];
+      const buffer = await this.loadCustomBuffer(track);
+      if (
+        token !== this.customToken ||
+        !this.context ||
+        !this.bgmBus ||
+        !this.enabled ||
+        !this.bgmEnabled
+      )
+        return;
+      if (!buffer) {
+        this.customIndex = (this.customIndex + 1) % count;
+        continue;
+      }
+      const source = this.context.createBufferSource();
+      source.buffer = buffer;
+      source.loop = count === 1;
+      source.connect(this.bgmBus);
+      source.onended = () => {
+        source.disconnect();
+        if (token !== this.customToken) return;
+        this.customSource = null;
+        this.customIndex = (this.customIndex + 1) % count;
+        void this.restartCustomMusic();
+      };
+      this.customSource = source;
+      source.start();
       return;
-    const source = this.context.createBufferSource();
-    source.buffer = buffer;
-    source.loop = this.customTracks.length === 1;
-    source.connect(this.bgmBus);
-    source.onended = () => {
-      source.disconnect();
-      if (token !== this.customToken) return;
-      this.customSource = null;
-      this.customIndex = (this.customIndex + 1) % this.customTracks.length;
-      void this.restartCustomMusic();
-    };
-    this.customSource = source;
-    source.start();
+    }
   }
 
   private setup() {
